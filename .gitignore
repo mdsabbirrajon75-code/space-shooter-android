@@ -1,0 +1,40 @@
+# Gradle / Kotlin
+*.iml
+.gradle/
+.kotlin/
+/build/
+**/build/
+
+# Android Studio / IDE
+/local.properties
+/.idea/caches/
+/.idea/libraries/
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.externalNativeBuild/
+.cxx/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+google-services.json
+*.jks
+*.keystore
+*.pem
+*.p12
+*.pfx
+debug.keystore
+
+# Generated Android packages and captures
+*.apk
+*.aab
+/captures/
+/app/release/
+/app/debug/
+
+# Operating system
+.DS_Store
+Thumbs.db

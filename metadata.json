@@ -1,0 +1,6 @@
+{
+  "name": "Space Shooter",
+  "description": "Full-screen landscape 2D sci-fi arcade space shooter in Kotlin and Jetpack Compose with direct touch controls, auto-fire combat, multi-phase bosses, modular power-ups, and persistent progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

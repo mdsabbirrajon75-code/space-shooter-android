@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="SpaceShooterAndroid Vector Logo">
+  <defs>
+    <linearGradient id="wingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#1E3A8A" />
+    </linearGradient>
+    <linearGradient id="thrusterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="45%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="65%" stop-color="#E0F2FE" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(96, 100)">
+    <circle cx="0" cy="0" r="72" fill="none" stroke="#22D3EE" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="14 8" />
+    <circle cx="0" cy="0" r="58" fill="none" stroke="#3B82F6" stroke-opacity="0.6" stroke-width="2.5" />
+    <circle cx="-48" cy="-36" r="2.5" fill="#67E8F9" />
+    <circle cx="50" cy="-28" r="2" fill="#A78BFA" />
+    <circle cx="44" cy="40" r="2.5" fill="#22D3EE" />
+    <path d="M-14,34 L-8,66 L-2,34 Z" fill="url(#thrusterGrad)" />
+    <path d="M2,34 L8,66 L14,34 Z" fill="url(#thrusterGrad)" />
+    <polygon
+      points="0,-54 18,-10 52,24 26,34 12,24 0,38 -12,24 -26,34 -52,24 -18,-10"
+      fill="url(#wingGrad)"
+      stroke="#67E8F9"
+      stroke-width="2.5"
+      stroke-linejoin="round" />
+    <polygon points="0,-34 10,-4 0,18 -10,-4" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5" />
+    <ellipse cx="0" cy="-10" rx="4.5" ry="11" fill="#67E8F9" />
+  </g>
+
+  <g transform="translate(194, 88)">
+    <text
+      x="0"
+      y="0"
+      font-family="Orbitron, Rajdhani, 'Segoe UI', sans-serif"
+      font-size="40"
+      font-weight="800"
+      letter-spacing="4"
+      fill="url(#titleGrad)">SPACE SHOOTER</text>
+    <rect x="2" y="14" width="404" height="2.5" rx="1.25" fill="#22D3EE" fill-opacity="0.7" />
+    <text
+      x="2"
+      y="40"
+      font-family="Rajdhani, 'Segoe UI', sans-serif"
+      font-size="16"
+      font-weight="700"
+      letter-spacing="5"
+      fill="#38BDF8">ORBITAL VANGUARD • ANDROID ARCADE</text>
+  </g>
+</svg>

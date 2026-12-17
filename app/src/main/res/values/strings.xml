@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Space Shooter</string>
+    <string name="game_subtitle">ORBITAL VANGUARD EDITION</string>
+    <string name="menu_play">LAUNCH MISSION</string>
+    <string name="menu_ships">HANGAR &amp; SHIPS</string>
+    <string name="menu_upgrades">SYSTEM UPGRADES</string>
+    <string name="menu_achievements">ACHIEVEMENTS</string>
+    <string name="menu_stats">FLIGHT RECORDS</string>
+    <string name="menu_settings">SETTINGS</string>
+    <string name="pause_title">MISSION PAUSED</string>
+    <string name="pause_resume">RESUME</string>
+    <string name="pause_restart">RESTART</string>
+    <string name="pause_settings">SETTINGS</string>
+    <string name="pause_main_menu">ABORT TO MENU</string>
+    <string name="results_victory">SECTOR CLEARED</string>
+    <string name="results_gameover">HULL BREACHED</string>
+    <string name="results_next_sector">NEXT SECTOR</string>
+    <string name="results_retry">RETRY MISSION</string>
+    <string name="results_menu">MAIN MENU</string>
+    <string name="touch_hint">DRAG ANYWHERE TO PILOT • AUTO-FIRE ACTIVE</string>
+    <string name="boss_warning">WARNING: CAPITAL CLASS HOSTILE DETECTED</string>
+</resources>
