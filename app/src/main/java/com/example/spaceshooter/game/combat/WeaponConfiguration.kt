@@ -33,14 +33,16 @@ data class WeaponConfiguration(
             ship: ShipSpec,
             fireRateUpgradeLevel: Int,
             weaponPowerUpgradeLevel: Int,
-            powerUpManager: PowerUpManager
+            powerUpManager: PowerUpManager,
+            evolutionDamageMultiplier: Float = 1.0f,
+            evolutionFireRateMultiplier: Float = 1.0f
         ): WeaponConfiguration {
-            val fireRateBonus = 1f + fireRateUpgradeLevel * 0.08f
+            val fireRateBonus = (1f + fireRateUpgradeLevel * 0.08f) * evolutionFireRateMultiplier.coerceIn(1.0f, 1.55f)
             val rapidBonus = if (powerUpManager.isActive(PowerUpId.RAPID_CYCLER)) 1.45f else 1f
             val effectiveInterval = (ship.baseFireIntervalSec / (fireRateBonus * rapidBonus))
                 .coerceAtLeast(0.065f)
 
-            val powerBonus = 1f + weaponPowerUpgradeLevel * 0.14f
+            val powerBonus = (1f + weaponPowerUpgradeLevel * 0.14f) * evolutionDamageMultiplier.coerceIn(1.0f, 1.85f)
             val novaBonus = if (powerUpManager.isActive(PowerUpId.NOVA_BURST)) 1.35f else 1f
             val effectiveDamage = ship.baseDamage * powerBonus * novaBonus
 

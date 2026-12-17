@@ -40,7 +40,9 @@ class AutoFireController {
             ship = player.spec,
             fireRateUpgradeLevel = fireRateUpgradeLevel,
             weaponPowerUpgradeLevel = weaponPowerUpgradeLevel,
-            powerUpManager = powerUpManager
+            powerUpManager = powerUpManager,
+            evolutionDamageMultiplier = player.evolutionDamageMultiplier,
+            evolutionFireRateMultiplier = player.evolutionFireRateMultiplier
         )
 
         primaryCooldown -= dt

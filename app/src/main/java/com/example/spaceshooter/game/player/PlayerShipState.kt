@@ -21,7 +21,11 @@ data class PlayerShipState(
     var thrusterPhase: Float = 0f,
     var droneOrbitPhase: Float = 0f,
     var agilityMultiplier: Float = 1f,
-    var magnetRadius: Float = CombatBalanceConfiguration.BASE_MAGNET_RADIUS_DP
+    var magnetRadius: Float = CombatBalanceConfiguration.BASE_MAGNET_RADIUS_DP,
+    var evolutionDamageMultiplier: Float = 1.0f,
+    var evolutionFireRateMultiplier: Float = 1.0f,
+    var defenseReduction: Float = 0.0f,
+    var weaponEfficiencyMultiplier: Float = 1.0f
 ) {
     val isInvulnerable: Boolean get() = invulnerableTimer > 0f
 
@@ -39,8 +43,9 @@ data class PlayerShipState(
 
     companion object {
         fun fromProfile(profile: PlayerProfileEntity, spec: ShipSpec): PlayerShipState {
-            val maxHp = spec.baseMaxHealth + profile.hullUpgradeLevel * 20f
-            val maxShield = spec.baseMaxShield + profile.shieldUpgradeLevel * 18f
+            val evolution = com.example.spaceshooter.game.procedural.XpEvolutionController.computeEvolutionBonuses(profile.xp)
+            val maxHp = spec.baseMaxHealth + profile.hullUpgradeLevel * 20f + evolution.maxHealthBonus
+            val maxShield = spec.baseMaxShield + profile.shieldUpgradeLevel * 18f + evolution.maxShieldBonus
             val shieldRecharge = CombatBalanceConfiguration.BASE_SHIELD_RECHARGE_PER_SEC +
                 profile.shieldUpgradeLevel * 1.4f
             val agility = spec.speedMultiplier * (1f + profile.agilityUpgradeLevel * 0.07f)
@@ -52,7 +57,11 @@ data class PlayerShipState(
                 health = HealthComponent(maxHp, maxHp),
                 shield = ShieldComponent(maxShield, maxShield, rechargeRatePerSec = shieldRecharge),
                 agilityMultiplier = agility,
-                magnetRadius = magnet
+                magnetRadius = magnet,
+                evolutionDamageMultiplier = evolution.weaponDamageMultiplier,
+                evolutionFireRateMultiplier = evolution.fireRateMultiplier,
+                defenseReduction = evolution.defenseReduction,
+                weaponEfficiencyMultiplier = evolution.weaponEfficiencyMultiplier
             )
         }
     }

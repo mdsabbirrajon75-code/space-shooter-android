@@ -5,7 +5,14 @@ import androidx.compose.ui.graphics.Color
 sealed class CombatEvent {
     data class PlayerFired(val tier: Int, val isRail: Boolean) : CombatEvent()
     data class EnemyDamaged(val x: Float, val y: Float, val damage: Int, val color: Color) : CombatEvent()
-    data class EnemyDefeated(val x: Float, val y: Float, val scoreAwarded: Int, val isBoss: Boolean, val color: Color) : CombatEvent()
+    data class EnemyDefeated(
+        val x: Float,
+        val y: Float,
+        val scoreAwarded: Int,
+        val isBoss: Boolean,
+        val color: Color,
+        val explosionEffectId: String = ""
+    ) : CombatEvent()
     data class PlayerDamaged(val x: Float, val y: Float, val absorbedByShield: Boolean) : CombatEvent()
     data object ShieldBroken : CombatEvent()
     data object ShieldActivated : CombatEvent()

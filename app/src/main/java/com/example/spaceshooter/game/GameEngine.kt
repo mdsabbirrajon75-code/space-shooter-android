@@ -6,7 +6,10 @@ import com.example.spaceshooter.config.CombatBalanceConfiguration
 import com.example.spaceshooter.config.ShipId
 import com.example.spaceshooter.data.repository.MissionSummary
 import com.example.spaceshooter.data.storage.GameSettings
+import com.example.spaceshooter.data.storage.PersistedProceduralState
 import com.example.spaceshooter.data.storage.PlayerProfileEntity
+import com.example.spaceshooter.game.bosses.BossArchetype
+import com.example.spaceshooter.game.bosses.BossAssetCatalog
 import com.example.spaceshooter.game.bosses.BossEncounterController
 import com.example.spaceshooter.game.bosses.BossEntity
 import com.example.spaceshooter.game.bosses.BossLifecycleState
@@ -16,6 +19,7 @@ import com.example.spaceshooter.game.combat.CombatEventManager
 import com.example.spaceshooter.game.combat.DamageResolver
 import com.example.spaceshooter.game.combat.ProjectileStyle
 import com.example.spaceshooter.game.components.GameState
+import com.example.spaceshooter.game.effects.BossEntranceTheme
 import com.example.spaceshooter.game.effects.CombatEffectManager
 import com.example.spaceshooter.game.enemies.EnemyCategory
 import com.example.spaceshooter.game.enemies.EnemyCombatController
@@ -24,6 +28,7 @@ import com.example.spaceshooter.game.input.TouchControlConfig
 import com.example.spaceshooter.game.input.TouchControlController
 import com.example.spaceshooter.game.levels.LevelCatalog
 import com.example.spaceshooter.game.levels.LevelDefinition
+import com.example.spaceshooter.game.levels.ProceduralLevelGenerator
 import com.example.spaceshooter.game.levels.SpecialSequenceType
 import com.example.spaceshooter.game.levels.WaveFormation
 import com.example.spaceshooter.game.levels.WaveStep
@@ -33,6 +38,12 @@ import com.example.spaceshooter.game.powerups.PowerUpCatalog
 import com.example.spaceshooter.game.powerups.PowerUpDefinition
 import com.example.spaceshooter.game.powerups.PowerUpId
 import com.example.spaceshooter.game.powerups.PowerUpManager
+import com.example.spaceshooter.game.procedural.AdaptiveDifficultyController
+import com.example.spaceshooter.game.procedural.AdaptiveDifficultyProfile
+import com.example.spaceshooter.game.procedural.AdaptiveTelemetryTracker
+import com.example.spaceshooter.game.procedural.LevelController
+import com.example.spaceshooter.game.procedural.VisualEffectRegistry
+import com.example.spaceshooter.game.procedural.XpEvolutionController
 import com.example.spaceshooter.game.projectiles.ProjectileManager
 import kotlin.math.cos
 import kotlin.math.sin
@@ -81,6 +92,8 @@ class GameEngine(
     val effectManager = CombatEffectManager()
     val eventManager = CombatEventManager()
     val damageResolver = DamageResolver()
+    val levelController = LevelController()
+    val telemetryTracker = AdaptiveTelemetryTracker()
 
     var worldWidth: Float = 720f
         private set
@@ -96,6 +109,10 @@ class GameEngine(
     var currentLevel: LevelDefinition = LevelCatalog.forSector(1)
         private set
 
+    var currentAdaptiveProfile: AdaptiveDifficultyProfile =
+        AdaptiveDifficultyController.evaluate(1, PlayerProfileEntity())
+        private set
+
     private var profile: PlayerProfileEntity = PlayerProfileEntity()
     private var settings: GameSettings = GameSettings()
 
@@ -106,6 +123,11 @@ class GameEngine(
     private var bossSpawnPending: Boolean = false
     private var bossSpawnedThisSector: Boolean = false
     private var bossDefeatRewardGranted: Boolean = false
+    private var victorySummaryEmitted: Boolean = false
+    private var gameOverSummaryEmitted: Boolean = false
+    private var lastVictorySummary: MissionSummary? = null
+    private var nextMissionRunId: Long = 1L
+    private var currentMissionRunId: Long = 0L
     private var bossWarningTimer: Float = 0f
     private var bannerTimer: Float = 0f
     private var bannerText: String? = null
@@ -121,10 +143,32 @@ class GameEngine(
         private set
     var powerUpsCollectedCount: Int = 0
         private set
+    var gameplayXpEarned: Long = 0L
+        private set
+    var wavesCompletedCount: Int = 0
+        private set
 
     private var random = Random(System.currentTimeMillis())
 
     private var safeTopWorld: Float = 0f
+
+    fun restoreProceduralState(state: PersistedProceduralState) {
+        telemetryTracker.seedFromHistory(
+            victories = state.recentVictories,
+            failures = state.recentFailures,
+            bossPerf = state.lastBossPerformance
+        )
+        if (state.patternMemorySerialized.isNotBlank()) {
+            levelController.patternMemory.restore(state.patternMemorySerialized)
+        }
+    }
+
+    fun exportProceduralState(): PersistedProceduralState = PersistedProceduralState(
+        recentVictories = telemetryTracker.recentVictories,
+        recentFailures = telemetryTracker.recentFailures,
+        lastBossPerformance = telemetryTracker.lastBossPerformance,
+        patternMemorySerialized = levelController.patternMemory.serialize()
+    )
 
     fun updateSettings(newSettings: GameSettings) {
         settings = newSettings
@@ -193,7 +237,11 @@ class GameEngine(
         enemiesDefeatedCount = 0
         bossesDefeatedCount = 0
         powerUpsCollectedCount = 0
+        gameplayXpEarned = 0L
+        wavesCompletedCount = 0
         lastDefeatedBossName = null
+        currentMissionRunId = nextMissionRunId++
+        telemetryTracker.startMission()
 
         clearAllEntities()
         loadSector(startSector)
@@ -202,6 +250,10 @@ class GameEngine(
 
     fun advanceToNextSector() {
         touchController.onTouchCancelled()
+        currentMissionRunId = nextMissionRunId++
+        gameplayXpEarned = 0L
+        wavesCompletedCount = 0
+        telemetryTracker.startMission()
         clearAllEntities()
         loadSector(currentLevel.sectorNumber + 1)
         player.shield.recharge(player.shield.max * 0.5f)
@@ -229,8 +281,22 @@ class GameEngine(
         eventManager.clear()
     }
 
-    private fun loadSector(sector: Int) {
-        currentLevel = LevelCatalog.forSector(sector)
+    private fun loadSector(sector: Int, runSeed: Long = ProceduralLevelGenerator.nextRunSeed(sector)) {
+        val telemetry = telemetryTracker.snapshot(
+            healthRatio = player.health.ratio,
+            shieldRatio = player.shield.ratio,
+            lives = player.lives,
+            maxLives = player.maxLives
+        )
+        currentLevel = levelController.createLevel(
+            sector = sector,
+            profile = profile,
+            telemetry = telemetry,
+            visualQuality = settings.visualQuality,
+            runSeed = runSeed
+        )
+        currentAdaptiveProfile = currentLevel.adaptiveDifficulty
+            ?: AdaptiveDifficultyController.evaluate(sector, profile, telemetry)
         currentWaveIdx = 0
         currentStageIdx = currentLevel.waves.firstOrNull()?.stageNumber ?: 1
         lastDefeatedBossName = null
@@ -238,6 +304,9 @@ class GameEngine(
         bossSpawnPending = false
         bossSpawnedThisSector = false
         bossDefeatRewardGranted = false
+        victorySummaryEmitted = false
+        gameOverSummaryEmitted = false
+        lastVictorySummary = null
         bossWarningTimer = 0f
         levelCompleteTimer = 0f
         showBanner("LEVEL ${sector.toString().padStart(2, '0')} • STAGE 1/${currentLevel.totalStages}", 2.6f)
@@ -247,12 +316,18 @@ class GameEngine(
         effectManager.update(dt, worldHeight, scrollMultiplier = 0.6f)
     }
 
+    fun stepDestructionEffects(dt: Float) {
+        if (dt <= 0f) return
+        val safeDt = dt.coerceAtMost(0.05f)
+        effectManager.update(safeDt, worldHeight, scrollMultiplier = 0.45f)
+    }
+
     fun stepGameplay(dt: Float, gameState: GameState): HudSnapshot {
         if (dt <= 0f) return buildHudSnapshot(gameState)
         val safeDt = dt.coerceAtMost(0.05f)
 
         if (gameState == GameState.LEVEL_COMPLETE) {
-            effectManager.update(safeDt, worldHeight, 1.8f)
+            effectManager.update(safeDt, worldHeight, 0.7f)
             levelCompleteTimer -= safeDt
             return buildHudSnapshot(gameState)
         }
@@ -260,6 +335,8 @@ class GameEngine(
         if (gameState != GameState.PLAYING && gameState != GameState.BOSS_ENCOUNTER) {
             return buildHudSnapshot(gameState)
         }
+
+        telemetryTracker.step(safeDt)
 
         // 1. Background & Effects
         val scrollMult = if (powerUpManager.isActive(PowerUpId.OVERDRIVE_THRUST)) 1.35f else 1f
@@ -324,12 +401,17 @@ class GameEngine(
             playerX = player.x,
             playerY = player.y,
             enemyTimeScale = timeScale,
-            projectileManager = projectileManager
+            projectileManager = projectileManager,
+            speedMultiplierOverride = currentAdaptiveProfile.enemySpeedMultiplier,
+            fireRateMultiplierOverride = currentAdaptiveProfile.enemyFireRateMultiplier
         )
 
         updateWaveProgression(safeDt, gameState)
 
         // 7. Boss Encounter
+        val bossRestingY = maxOf(215f, safeTopWorld + 175f)
+        val bossWasEntering = bossController.activeBoss?.state == BossLifecycleState.ENTERING
+        var transitionedToComplete = false
         bossController.update(
             dt = safeDt,
             worldWidth = worldWidth,
@@ -338,14 +420,26 @@ class GameEngine(
             enemyTimeScale = timeScale,
             projectileManager = projectileManager,
             eventManager = eventManager,
-            restingY = maxOf(215f, safeTopWorld + 175f),
+            restingY = bossRestingY,
+            aggressionMultiplierOverride = currentAdaptiveProfile.bossAggressionMultiplier,
             onDefeatSequenceFinished = { defeatedBoss ->
                 if (!bossDefeatRewardGranted) {
                     bossDefeatRewardGranted = true
+                    transitionedToComplete = true
                     bossesDefeatedCount++
                     lastDefeatedBossName = defeatedBoss.archetype.bossName
-                    creditsEarned += currentLevel.completionCreditBonus
+                    telemetryTracker.recordMissionOutcome(
+                        victory = true,
+                        remainingHpRatio = player.health.ratio,
+                        remainingLives = player.lives
+                    )
                     onPlaySound(SoundEffect.LEVEL_CLEAR)
+                    // Clear active projectiles, enemies, and pickups cleanly so no residual entities remain
+                    projectileManager.clearAll()
+                    enemyController.clear()
+                    powerUpManager.clear()
+                    bossController.clear()
+                    bossSpawnPending = false
                     effectManager.spawnExplosion(
                         defeatedBoss.x,
                         defeatedBoss.y,
@@ -358,10 +452,25 @@ class GameEngine(
                     eventManager.emit(CombatEvent.LevelCompleted(currentLevel.sectorNumber))
                     touchController.onTouchCancelled()
                     finishMissionAsVictory()
+                    drainCombatEvents()
                     onStateTransition(GameState.LEVEL_COMPLETE)
                 }
             }
         )
+        if (transitionedToComplete) {
+            return buildHudSnapshot(GameState.LEVEL_COMPLETE)
+        }
+        bossController.activeBoss?.let { boss ->
+            if (bossWasEntering && boss.state.isCombatActive) {
+                effectManager.triggerBossArrival(
+                    x = boss.x,
+                    y = boss.y,
+                    sector = boss.sector,
+                    quality = settings.visualQuality,
+                    screenEffectsEnabled = settings.screenEffectsEnabled
+                )
+            }
+        }
 
         // Boss defeat chain explosions while BossLifecycleState.DEFEATED plays out
         bossController.activeBoss?.let { boss ->
@@ -387,34 +496,54 @@ class GameEngine(
             bossController = bossController,
             powerUpManager = powerUpManager,
             eventManager = eventManager,
+            sector = currentLevel.sectorNumber,
             onEnemyDefeatedDrop = { enemy -> maybeDropPowerUp(enemy) }
         )
 
         score += outcome.scoreGained
         creditsEarned += outcome.creditsGained
         enemiesDefeatedCount += outcome.enemiesDefeated
+        gameplayXpEarned += outcome.activityXpGained
+        if (outcome.enemiesDefeated > 0) {
+            telemetryTracker.recordKills(outcome.enemiesDefeated)
+        }
+        if (outcome.damageTaken > 0f) {
+            telemetryTracker.recordDamageTaken(
+                damage = outcome.damageTaken,
+                totalVitality = player.health.max + player.shield.max
+            )
+        }
 
         for (def in outcome.powerUpsCollected) {
             applyPowerUp(def)
         }
 
         if (outcome.playerLostLife) {
+            telemetryTracker.recordLifeLost()
             projectileManager.clearEnemyProjectiles()
             effectManager.spawnShockwave(player.x, player.y, 180f, Color(0xFF38BDF8), 0.5f)
             showBanner("EMERGENCY RESTORE • ${player.lives} LIVES LEFT", 2.0f)
         }
 
-        if (outcome.gameOver) {
-            effectManager.spawnExplosion(
-                player.x,
-                player.y,
-                player.spec.primaryColor,
-                count = 42,
-                speedRange = 320f,
+        if (outcome.gameOver && !gameOverSummaryEmitted) {
+            gameOverSummaryEmitted = true
+            telemetryTracker.recordMissionOutcome(
+                victory = false,
+                remainingHpRatio = 0f,
+                remainingLives = 0
+            )
+            touchController.onTouchCancelled()
+            bossSpawnPending = false
+            projectileManager.clearEnemyProjectiles()
+            effectManager.spawnPlayerDestruction(
+                x = player.x,
+                y = player.y,
                 quality = settings.visualQuality
             )
+            effectManager.triggerShake(11f, 0.32f, settings.screenEffectsEnabled)
             onPlaySound(SoundEffect.EXPLOSION_BOSS)
             onHapticPulse()
+            drainCombatEvents()
             onMissionFinished(
                 MissionSummary(
                     score = score,
@@ -424,14 +553,38 @@ class GameEngine(
                     powerUpsCollected = powerUpsCollectedCount,
                     creditsEarned = creditsEarned,
                     shipId = player.spec.id,
-                    victory = false
+                    victory = false,
+                    missionRunId = currentMissionRunId,
+                    gameplayXpEarned = gameplayXpEarned,
+                    wavesCompleted = wavesCompletedCount,
+                    includeActivityXp = true
                 )
             )
             onStateTransition(GameState.GAME_OVER)
+            return buildHudSnapshot(GameState.GAME_OVER)
         }
 
         drainCombatEvents()
         return buildHudSnapshot(gameState)
+    }
+
+    private fun recordWaveClearedAndRefreshAdaptive() {
+        telemetryTracker.recordWaveCompleted()
+        wavesCompletedCount++
+        gameplayXpEarned += XpEvolutionController.xpForWaveCompleted(
+            stageNumber = currentStageIdx,
+            sectorNumber = currentLevel.sectorNumber
+        )
+        currentAdaptiveProfile = AdaptiveDifficultyController.evaluate(
+            levelNumber = currentLevel.sectorNumber,
+            profile = profile,
+            telemetry = telemetryTracker.snapshot(
+                healthRatio = player.health.ratio,
+                shieldRatio = player.shield.ratio,
+                lives = player.lives,
+                maxLives = player.maxLives
+            )
+        )
     }
 
     private fun updateWaveProgression(dt: Float, gameState: GameState) {
@@ -443,7 +596,12 @@ class GameEngine(
                 bossSpawnPending = false
                 if (!bossSpawnedThisSector && bossController.activeBoss == null) {
                     bossSpawnedThisSector = true
-                    val boss = bossController.spawnBoss(currentLevel.bossArchetype, currentLevel.sectorNumber, worldWidth)
+                    val boss = bossController.spawnBoss(
+                        archetype = currentLevel.bossArchetype,
+                        sector = currentLevel.sectorNumber,
+                        worldWidth = worldWidth,
+                        healthMultiplierOverride = currentAdaptiveProfile.bossHealthMultiplier
+                    )
                     showBanner("${boss.archetype.bossName} • ${boss.archetype.title}", 2.8f)
                     onStateTransition(GameState.BOSS_ENCOUNTER)
                 }
@@ -453,7 +611,10 @@ class GameEngine(
 
         if (currentWaveIdx < currentLevel.waves.size) {
             waveDelayTimer -= dt
-            if (waveDelayTimer <= 0f && enemyController.enemies.size < 10) {
+            if (waveDelayTimer <= 0f && enemyController.enemies.size < 11) {
+                if (currentWaveIdx > 0) {
+                    recordWaveClearedAndRefreshAdaptive()
+                }
                 val wave = currentLevel.waves[currentWaveIdx]
                 if (wave.stageNumber != currentStageIdx) {
                     currentStageIdx = wave.stageNumber
@@ -464,14 +625,27 @@ class GameEngine(
                 waveDelayTimer = if (currentWaveIdx < currentLevel.waves.size) {
                     currentLevel.waves[currentWaveIdx].delaySec
                 } else {
-                    4.5f
+                    4.2f
                 }
             }
         } else if (!bossSpawnedThisSector && enemyController.enemies.isEmpty() && bossController.activeBoss == null) {
+            if (wavesCompletedCount < currentLevel.waves.size) {
+                recordWaveClearedAndRefreshAdaptive()
+            }
             bossSpawnPending = true
             bossWarningTimer = 2.4f
             onPlaySound(SoundEffect.BOSS_WARNING)
-            showBanner("WARNING: ${currentLevel.bossArchetype.bossName} APPROACHING", 2.4f)
+            val warningText = "LEVEL ${currentLevel.sectorNumber} — BOSS INCOMING"
+            showBanner(warningText, 2.4f)
+            val portalTheme = BossAssetCatalog.configFor(currentLevel.bossArchetype)?.entranceTheme
+                ?: BossEntranceTheme.LEVEL1_CYBER_TITAN
+            effectManager.startBossEntrance(
+                x = worldWidth * 0.5f,
+                y = maxOf(215f, safeTopWorld + 175f),
+                sector = currentLevel.sectorNumber,
+                quality = settings.visualQuality,
+                themeOverride = portalTheme
+            )
         }
     }
 
@@ -480,32 +654,129 @@ class GameEngine(
             showBanner(wave.specialEvent.bannerText, 2.2f)
         }
 
-        val usableWidth = (worldWidth - 110f).coerceAtLeast(240f)
-        val leftEdge = 55f
-        for (i in 0 until wave.count) {
-            val t = if (wave.count <= 1) 0.5f else i.toFloat() / (wave.count - 1).toFloat()
-            val x = when (wave.formation) {
-                WaveFormation.LINE -> leftEdge + usableWidth * t
-                WaveFormation.V_SHAPE -> leftEdge + usableWidth * t
-                WaveFormation.STAGGERED -> leftEdge + usableWidth * ((t + 0.12f * (i % 2)) % 1f)
-                WaveFormation.FLANK_PINCER -> if (i % 2 == 0) 65f + i * 22f else worldWidth - 65f - i * 22f
-            }.coerceIn(48f, worldWidth - 48f)
+        val categories = if (wave.waveCategories.isNotEmpty()) {
+            wave.waveCategories
+        } else {
+            List(wave.count.coerceAtLeast(1)) { wave.enemyCategory }
+        }
+        val n = categories.size
+        val leftEdge = 58f
+        val rightEdge = (worldWidth - 58f).coerceAtLeast(leftEdge + 120f)
+        val usableWidth = (rightEdge - leftEdge).coerceAtLeast(180f)
+        val topBaseY = maxOf(172f, safeTopWorld + 132f)
+        val maxSafeTargetY = (worldHeight * 0.38f).coerceAtLeast(topBaseY + 40f)
+        val anchorX = (worldWidth * wave.anchorXRatio).coerceIn(leftEdge + 90f, rightEdge - 90f)
 
-            val yOffset = when (wave.formation) {
-                WaveFormation.V_SHAPE -> kotlin.math.abs(t - 0.5f) * 120f
-                WaveFormation.STAGGERED -> (i % 2) * 58f
-                else -> 0f
+        for (i in 0 until n) {
+            val cat = categories[i]
+            val t = if (n <= 1) 0.5f else i.toFloat() / (n - 1).toFloat()
+            val rawTarget: Pair<Float, Float> = when (wave.formation) {
+                WaveFormation.LINE -> {
+                    (leftEdge + usableWidth * t) to (topBaseY + (i % 2) * 16f)
+                }
+                WaveFormation.V_SHAPE -> {
+                    val tx = anchorX + (t - 0.5f) * usableWidth * 0.78f
+                    val ty = topBaseY + kotlin.math.abs(t - 0.5f) * 130f
+                    tx to ty
+                }
+                WaveFormation.STAGGERED -> {
+                    val tx = leftEdge + usableWidth * ((t + 0.14f * (i % 2)) % 1f)
+                    val ty = topBaseY + (i % 2) * 62f + (i % 3) * 14f
+                    tx to ty
+                }
+                WaveFormation.FLANK_PINCER -> {
+                    val pairIdx = i / 2
+                    val tx = if (i % 2 == 0) leftEdge + pairIdx * 56f else rightEdge - pairIdx * 56f
+                    val ty = topBaseY + pairIdx * 46f
+                    tx to ty
+                }
+                WaveFormation.DIAMOND -> {
+                    val cy = topBaseY + 68f
+                    val offsets = arrayOf(
+                        0f to -54f,
+                        -96f to 0f,
+                        96f to 0f,
+                        0f to 54f,
+                        0f to 0f,
+                        -58f to -28f,
+                        58f to -28f,
+                        -58f to 28f
+                    )
+                    val (ox, oy) = offsets[i % offsets.size]
+                    (anchorX + ox) to (cy + oy)
+                }
+                WaveFormation.CIRCULAR -> {
+                    val cy = topBaseY + 72f
+                    val angle = i * ((Math.PI.toFloat() * 2f) / n.coerceAtLeast(1))
+                    val tx = anchorX + cos(angle) * 116f
+                    val ty = cy + sin(angle) * 58f
+                    tx to ty
+                }
+                WaveFormation.MULTI_LANE -> {
+                    val laneCount = 4
+                    val lane = i % laneCount
+                    val row = i / laneCount
+                    val tx = leftEdge + usableWidth * ((lane + 0.5f) / laneCount.toFloat())
+                    val ty = topBaseY + row * 68f
+                    tx to ty
+                }
+                WaveFormation.MIXED_SQUAD -> {
+                    val row = i / 3
+                    val col = (i % 3) - 1
+                    val tx = anchorX + col * 92f + (if (row % 2 == 1) 34f else 0f)
+                    val ty = topBaseY + row * 64f
+                    tx to ty
+                }
             }
-            val targetY = maxOf(175f, safeTopWorld + 135f) + (i % 3) * 44f + yOffset * 0.35f
+
+            val margin = maxOf(54f, cat.radius + 26f)
+            val targetX = rawTarget.first.coerceIn(margin, (worldWidth - margin).coerceAtLeast(margin))
+            val targetY = rawTarget.second.coerceIn(topBaseY, maxSafeTargetY)
+
+            val sideDir = when {
+                wave.formation == WaveFormation.FLANK_PINCER -> if (i % 2 == 0) -1 else 1
+                wave.entryFromSide != 0 -> wave.entryFromSide
+                else -> 0
+            }
+            val spawnX: Float
+            val spawnY: Float
+            if (sideDir != 0) {
+                spawnX = if (sideDir < 0) -36f - (i / 2) * 28f else worldWidth + 36f + (i / 2) * 28f
+                spawnY = (topBaseY - 44f + (i % 3) * 28f).coerceAtMost(worldHeight * 0.24f)
+            } else {
+                spawnX = targetX
+                spawnY = -36f - (i % 3) * 42f - (targetY - topBaseY) * 0.35f
+            }
+
+            val assetId = wave.assetIds.getOrNull(i) ?: ""
+            val resolvedAsset = if (assetId.isNotEmpty()) {
+                levelController.enemyRegistry.get(assetId)
+            } else {
+                null
+            } ?: levelController.enemyRegistry.defaultForCategory(cat)
+
             enemyController.spawnEnemy(
-                category = wave.enemyCategory,
-                x = x,
-                y = -36f - yOffset,
+                category = cat,
+                x = spawnX,
+                y = spawnY,
                 sector = currentLevel.sectorNumber,
-                targetY = targetY.coerceAtMost(worldHeight * 0.38f),
+                targetY = targetY,
                 phaseOffset = i * 0.8f,
-                stage = wave.stageNumber
+                stage = wave.stageNumber,
+                movementPattern = wave.movementPattern,
+                targetX = targetX,
+                assetId = resolvedAsset.assetId,
+                drawableResId = resolvedAsset.drawableResId,
+                explosionEffectId = wave.explosionEffectId,
+                model3dId = resolvedAsset.model3dId,
+                healthMultiplierOverride = currentAdaptiveProfile.enemyHealthMultiplier,
+                fireRateMultiplierOverride = currentAdaptiveProfile.enemyFireRateMultiplier
             )
+        }
+
+        if (wave.spawnEffectId.isNotEmpty()) {
+            val spawnFx = VisualEffectRegistry.shared.get(wave.spawnEffectId)
+            effectManager.spawnProceduralVisual(spawnFx, anchorX, topBaseY + 12f, settings.visualQuality)
         }
 
         repeat(wave.asteroidCount) { idx ->
@@ -568,6 +839,10 @@ class GameEngine(
                             enemy.active = false
                             enemiesDefeatedCount++
                             score += enemy.category.scoreReward
+                            gameplayXpEarned += XpEvolutionController.xpForEnemyDefeat(
+                                enemy.category,
+                                currentLevel.sectorNumber
+                            )
                         }
                     }
                 }
@@ -645,6 +920,10 @@ class GameEngine(
                         speedRange = if (ev.isBoss) 320f else 190f,
                         quality = settings.visualQuality
                     )
+                    if (!ev.isBoss && ev.explosionEffectId.isNotEmpty()) {
+                        val procFx = VisualEffectRegistry.shared.get(ev.explosionEffectId)
+                        effectManager.spawnProceduralVisual(procFx, ev.x, ev.y, settings.visualQuality)
+                    }
                     if (ev.scoreAwarded > 0) {
                         effectManager.spawnPopup(ev.x, ev.y - 12f, "+${ev.scoreAwarded}", Color(0xFFFBBF24))
                     }
@@ -693,7 +972,8 @@ class GameEngine(
 
     fun finishMissionAsVictory(): MissionSummary {
         touchController.onTouchCancelled()
-        return MissionSummary(
+        lastVictorySummary?.let { return it }
+        val summary = MissionSummary(
             score = score,
             sectorReached = currentLevel.sectorNumber,
             enemiesDefeated = enemiesDefeatedCount,
@@ -702,8 +982,19 @@ class GameEngine(
             creditsEarned = creditsEarned,
             shipId = player.spec.id,
             victory = true,
-            bossName = lastDefeatedBossName ?: currentLevel.bossArchetype.bossName
-        ).also { onMissionFinished(it) }
+            bossName = lastDefeatedBossName ?: currentLevel.bossArchetype.bossName,
+            firstClearCreditBonus = currentLevel.completionCreditBonus,
+            missionRunId = currentMissionRunId,
+            gameplayXpEarned = gameplayXpEarned,
+            wavesCompleted = wavesCompletedCount,
+            includeActivityXp = true
+        )
+        if (!victorySummaryEmitted) {
+            victorySummaryEmitted = true
+            lastVictorySummary = summary
+            onMissionFinished(summary)
+        }
+        return summary
     }
 
     private fun showBanner(text: String, duration: Float) {

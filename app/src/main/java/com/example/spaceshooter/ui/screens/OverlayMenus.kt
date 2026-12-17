@@ -149,11 +149,28 @@ fun LevelCompleteOverlay(
     onReplayLevel: () -> Unit,
     onBackToLevelSelect: () -> Unit
 ) {
+    BackHandler(onBack = onBackToLevelSelect)
+
     val activeProfile = persistenceResult?.updatedProfile ?: profile
     val xpProgress = PlayerXpSystem.calculateProgress(activeProfile.xp)
-    val xpGained = persistenceResult?.xpGained ?: 0L
-    val bossLabel = summary?.bossName ?: LevelCatalog.forSector(hud.sector).bossArchetype.bossName
-    val hasNextLevel = LevelCatalog.hasNextCampaignLevel(hud.sector)
+    val levelDef = LevelCatalog.previewForSector(hud.sector)
+    val isFirstClearPending = persistenceResult == null && !profile.isLevelCleared(hud.sector)
+    val xpGained = persistenceResult?.xpGained ?: if (isFirstClearPending) {
+        (levelDef.clearXpReward + levelDef.bossXpReward).toLong()
+    } else {
+        0L
+    }
+    val finalScore = summary?.score ?: hud.score
+    val bestScore = maxOf(activeProfile.bestScoreForLevel(hud.sector), finalScore)
+    val isNewLevelBest = finalScore > 0L && (
+        persistenceResult?.isNewHighScore == true || finalScore > profile.bestScoreForLevel(hud.sector)
+    )
+    val totalKills = summary?.enemiesDefeated ?: hud.enemiesDefeated
+    val creditsGained = persistenceResult?.creditsGained ?: (
+        (summary?.creditsEarned ?: hud.creditsEarned) +
+            if (isFirstClearPending) levelDef.completionCreditBonus else 0
+    )
+    val bossLabel = summary?.bossName ?: hud.bossName ?: levelDef.bossArchetype.bossName
 
     Box(
         modifier = Modifier
@@ -177,24 +194,55 @@ fun LevelCompleteOverlay(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "LEVEL ${hud.sector.toString().padStart(2, '0')} COMPLETED",
+                    text = "LEVEL COMPLETED",
                     style = MaterialTheme.typography.headlineMedium,
                     color = HullGreen
                 )
                 Text(
-                    text = "${hud.sectorName} • BOSS DEFEATED: $bossLabel",
+                    text = "LEVEL ${hud.sector.toString().padStart(2, '0')} • ${hud.sectorName}",
                     style = MaterialTheme.typography.labelMedium,
                     color = CyanHighlight
                 )
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = HullGreen.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, HullGreen.copy(alpha = 0.65f)),
+                    modifier = Modifier.testTag("boss_defeated_badge")
+                ) {
+                    Text(
+                        text = "BOSS DEFEATED: $bossLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HullGreen,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (isNewLevelBest) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = CyanHighlight.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, CyanHighlight.copy(alpha = 0.65f)),
+                        modifier = Modifier.testTag("new_best_score_badge")
+                    ) {
+                        Text(
+                            text = "NEW BEST SCORE!",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyanHighlight,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
 
                 if (persistenceResult?.leveledUp == true) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = GoldCredit.copy(alpha = 0.2f),
-                        border = BorderStroke(1.dp, GoldCredit)
+                        border = BorderStroke(1.dp, GoldCredit),
+                        modifier = Modifier.testTag("level_up_banner")
                     ) {
                         Text(
-                            text = "PLAYER LEVEL UP! LVL ${persistenceResult.newLevel}",
+                            text = "PLAYER LEVEL UP! LVL ${persistenceResult.previousLevel} → LVL ${persistenceResult.newLevel}",
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldCredit,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -206,9 +254,17 @@ fun LevelCompleteOverlay(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    SummaryMetric("SCORE", (summary?.score ?: hud.score).toString(), CyanHighlight)
-                    SummaryMetric("KILLS", (summary?.enemiesDefeated ?: hud.enemiesDefeated).toString(), TextPrimary)
-                    SummaryMetric("CREDITS", "+${summary?.creditsEarned ?: hud.creditsEarned}", GoldCredit)
+                    SummaryMetric("FINAL SCORE", finalScore.toString(), CyanHighlight)
+                    SummaryMetric("BEST SCORE", bestScore.toString(), GoldCredit)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    SummaryMetric("TOTAL KILLS", totalKills.toString(), TextPrimary)
+                    SummaryMetric("CREDITS", "+$creditsGained CR", GoldCredit)
+                    SummaryMetric("XP EARNED", "+$xpGained XP", HullGreen)
                 }
 
                 PlayerXpProgressCard(
@@ -219,7 +275,7 @@ fun LevelCompleteOverlay(
 
                 Spacer(modifier = Modifier.height(2.dp))
                 ArcadeActionButton(
-                    text = if (hasNextLevel) "CONTINUE" else "CONTINUE TO MISSIONS",
+                    text = "CONTINUE",
                     onClick = onContinueNextLevel,
                     containerColor = HullGreen,
                     contentColor = SpaceDeepNavy,
@@ -328,6 +384,22 @@ fun ResultsScreen(
                     SummaryMetric("LEVEL", (summary?.sectorReached ?: 1).toString(), TextPrimary)
                     SummaryMetric("KILLS", (summary?.enemiesDefeated ?: 0).toString(), TextPrimary)
                     SummaryMetric("REWARD", "+${summary?.creditsEarned ?: 0} CR", GoldCredit)
+                }
+
+                if (persistenceResult?.leveledUp == true) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = GoldCredit.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, GoldCredit),
+                        modifier = Modifier.testTag("results_level_up_banner")
+                    ) {
+                        Text(
+                            text = "PLAYER LEVEL UP! LVL ${persistenceResult.previousLevel} → LVL ${persistenceResult.newLevel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldCredit,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
 
                 PlayerXpProgressCard(

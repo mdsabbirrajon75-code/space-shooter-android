@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +47,7 @@ import com.example.spaceshooter.game.levels.MissionDifficulty
 import com.example.spaceshooter.ui.components.ArcadeActionButton
 import com.example.spaceshooter.ui.components.CreditsChip
 import com.example.spaceshooter.ui.components.SpacePanelCard
+import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.CyanHighlight
 import com.example.ui.theme.GoldCredit
 import com.example.ui.theme.HullGreen
@@ -69,9 +71,23 @@ fun LevelSelectionScreen(
     BackHandler(onBack = onBack)
 
     val xpProgress = PlayerXpSystem.calculateProgress(profile.xp)
-    val clearedLevels = profile.clearedLevelSet()
-    val levels = LevelCatalog.campaignLevels
-    val selectedLevel = levels.firstOrNull { it.sectorNumber == selectedLevelNumber } ?: levels.first()
+    val highestUnlocked = profile.highestUnlockedLevel()
+    val previewLockedLevel = if (highestUnlocked < Int.MAX_VALUE) highestUnlocked + 1 else Int.MAX_VALUE
+    val displayedLevelNumbers = remember(highestUnlocked) {
+        if (highestUnlocked <= 100) {
+            (1..maxOf(2, previewLockedLevel)).toList()
+        } else {
+            val early = (1..5).toList()
+            val frontierStart = maxOf(6, highestUnlocked - 25)
+            val frontier = (frontierStart..previewLockedLevel).toList()
+            (early + frontier).distinct()
+        }
+    }
+    val levels = remember(displayedLevelNumbers) {
+        displayedLevelNumbers.map { LevelCatalog.previewForSector(it) }
+    }
+    val selectedLevel = levels.firstOrNull { it.sectorNumber == selectedLevelNumber }
+        ?: LevelCatalog.previewForSector(selectedLevelNumber.coerceAtLeast(1))
     val isSelectedUnlocked = profile.isLevelUnlocked(selectedLevel.sectorNumber)
 
     Column(
@@ -137,7 +153,7 @@ fun LevelSelectionScreen(
         ) {
             items(levels, key = { it.sectorNumber }) { level ->
                 val unlocked = profile.isLevelUnlocked(level.sectorNumber)
-                val cleared = clearedLevels.contains(level.sectorNumber)
+                val cleared = profile.isLevelCleared(level.sectorNumber)
                 val selected = level.sectorNumber == selectedLevel.sectorNumber
                 val bestScore = profile.bestScoreForLevel(level.sectorNumber)
 
@@ -215,7 +231,7 @@ fun PlayerXpProgressCard(
                     }
                 }
                 Text(
-                    text = "${xpProgress.xpInCurrentLevel} / ${xpProgress.xpForNextLevel} XP",
+                    text = "${xpProgress.xpInCurrentLevel} / ${xpProgress.xpForNextLevel} XP (${xpProgress.progressPercent}%)",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextPrimary
                 )
@@ -237,11 +253,22 @@ fun PlayerXpProgressCard(
                 )
             }
 
-            Text(
-                text = "TOTAL XP: ${xpProgress.totalXp}",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TOTAL XP: ${xpProgress.totalXp}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+                Text(
+                    text = "NEXT LVL: ${xpProgress.xpRemainingForNextLevel} XP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CyanHighlight
+                )
+            }
         }
     }
 }
@@ -259,6 +286,7 @@ private fun MissionLevelCard(
         MissionDifficulty.EASY -> HullGreen
         MissionDifficulty.NORMAL -> WarningAmber
         MissionDifficulty.HARD -> GoldCredit
+        MissionDifficulty.EXTREME -> CrimsonAlert
     }
     val borderColor = when {
         !isUnlocked -> SpaceBorder

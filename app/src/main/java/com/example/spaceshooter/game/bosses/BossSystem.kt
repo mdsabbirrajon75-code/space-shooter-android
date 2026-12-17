@@ -40,6 +40,36 @@ enum class BossArchetype(
         scoreReward = 5500,
         creditReward = 420
     ),
+    VOID_REAPER(
+        bossName = "VOID REAPER",
+        title = "Sector 03 Abyssal Entity",
+        baseHp = 2350f,
+        radius = 68f,
+        primaryColor = Color(0xFF7E22CE),
+        accentColor = Color(0xFFC084FC),
+        scoreReward = 7200,
+        creditReward = 540
+    ),
+    TITAN_OVERLORD(
+        bossName = "TITAN OVERLORD",
+        title = "Sector 04 Industrial War Machine",
+        baseHp = 2900f,
+        radius = 72f,
+        primaryColor = Color(0xFF64748B),
+        accentColor = Color(0xFFFB923C),
+        scoreReward = 9000,
+        creditReward = 680
+    ),
+    NEBULA_EMPEROR(
+        bossName = "NEBULA EMPEROR",
+        title = "Sector 05 Cosmic Sovereign",
+        baseHp = 3500f,
+        radius = 74f,
+        primaryColor = Color(0xFF9333EA),
+        accentColor = Color(0xFF22D3EE),
+        scoreReward = 12000,
+        creditReward = 900
+    ),
     CHRONOS_SENTINEL(
         bossName = "CHRONOS SENTINEL",
         title = "Orbital Ring Guardian",
@@ -122,17 +152,35 @@ class BossEncounterController {
     val currentState: BossLifecycleState
         get() = activeBoss?.state ?: BossLifecycleState.NOT_SPAWNED
 
-    fun spawnBoss(archetype: BossArchetype, sector: Int, worldWidth: Float): BossEntity {
-        val hpScale = if (archetype == BossArchetype.CYGNUS_GUARDIAN || archetype == BossArchetype.ORBITAL_DESTROYER) {
-            1f
-        } else {
-            1f + (sector - 1) * 0.28f
+    fun spawnBoss(
+        archetype: BossArchetype,
+        sector: Int,
+        worldWidth: Float,
+        healthMultiplierOverride: Float? = null
+    ): BossEntity {
+        val safeSector = sector.coerceAtLeast(1)
+        val isTexturedFivePool = BossAssetCatalog.hasCustomSprite(archetype)
+        val baseHp = when {
+            safeSector == 1 && archetype == BossArchetype.CYGNUS_GUARDIAN -> archetype.baseHp
+            safeSector == 2 && archetype == BossArchetype.ORBITAL_DESTROYER -> archetype.baseHp
+            safeSector >= 3 && isTexturedFivePool -> {
+                val sectorScaledFloor = maxOf(archetype.baseHp, BossArchetype.ORBITAL_DESTROYER.baseHp)
+                val mult = healthMultiplierOverride
+                    ?: com.example.spaceshooter.config.CombatBalanceConfiguration.bossHealthMultiplier(safeSector)
+                sectorScaledFloor * mult
+            }
+            else ->
+                archetype.baseHp * (1f + (safeSector - 1).coerceAtMost(24) * 0.28f)
         }
-        val maxHp = archetype.baseHp * hpScale
+        val maxHp = if (safeSector <= 2 && healthMultiplierOverride != null) {
+            (baseHp * healthMultiplierOverride).coerceAtLeast(archetype.baseHp * 0.78f)
+        } else {
+            baseHp
+        }
         val boss = BossEntity(
             id = nextBossId++,
             archetype = archetype,
-            sector = sector,
+            sector = safeSector,
             x = worldWidth * 0.5f,
             y = -110f,
             health = HealthComponent(maxHp, maxHp),
@@ -151,6 +199,7 @@ class BossEncounterController {
         projectileManager: ProjectileManager,
         eventManager: CombatEventManager,
         restingY: Float = 215f,
+        aggressionMultiplierOverride: Float? = null,
         onDefeatSequenceFinished: (BossEntity) -> Unit
     ) {
         val boss = activeBoss ?: return
@@ -199,10 +248,14 @@ class BossEncounterController {
                     eventManager.emit(CombatEvent.BossPhaseChanged(boss.archetype.bossName, boss.phase))
                 }
 
-                // Movement per phase & archetype
+                // Movement per phase, archetype & endless level tier
+                val bossConfig = BossAssetCatalog.configFor(boss.archetype)
+                val aggression = aggressionMultiplierOverride
+                    ?: com.example.spaceshooter.config.CombatBalanceConfiguration.bossAggressionMultiplier(boss.sector)
                 val lateralRange = (worldWidth * 0.34f).coerceAtLeast(140f)
-                val speedBase = if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 0.72f else 0.92f
-                val speedFactor = speedBase + (boss.phase - 1) * 0.38f
+                val speedBase = bossConfig?.moveSpeedFactor
+                    ?: if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 0.72f else 0.92f
+                val speedFactor = speedBase * (0.9f + 0.1f * aggression) + (boss.phase - 1) * 0.38f
                 boss.x = worldWidth * 0.5f + sin(boss.movePhase * speedFactor) * lateralRange
                 boss.y = restingY + cos(boss.movePhase * 1.4f) * (12f + boss.phase * 5f)
 
@@ -210,9 +263,10 @@ class BossEncounterController {
                 if (boss.attackTimer <= 0f) {
                     boss.state = BossLifecycleState.ATTACKING
                     boss.attackVisualTimer = 0.28f
-                    fireBossPrimaryPattern(boss, playerX, playerY, projectileManager)
-                    val baseCd = if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 1.38f else 1.05f
-                    boss.attackTimer = (baseCd - boss.phase * 0.16f).coerceAtLeast(0.42f)
+                    fireBossPrimaryPattern(boss, playerX, playerY, projectileManager, aggression)
+                    val baseCd = bossConfig?.primaryAttackCooldownSec
+                        ?: if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 1.38f else 1.05f
+                    boss.attackTimer = ((baseCd - boss.phase * 0.16f) / aggression).coerceAtLeast(0.42f)
                 }
 
                 boss.secondaryAttackTimer -= scaledDt
@@ -220,8 +274,9 @@ class BossEncounterController {
                     boss.state = BossLifecycleState.ATTACKING
                     boss.attackVisualTimer = 0.28f
                     fireBossSecondaryPattern(boss, playerX, playerY, projectileManager)
-                    val secCd = if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 3.1f else 2.25f
-                    boss.secondaryAttackTimer = (secCd - boss.phase * 0.3f).coerceAtLeast(1.15f)
+                    val secCd = bossConfig?.secondaryAttackCooldownSec
+                        ?: if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 3.1f else 2.25f
+                    boss.secondaryAttackTimer = ((secCd - boss.phase * 0.3f) / aggression).coerceAtLeast(1.05f)
                 }
             }
             BossLifecycleState.DEFEATED -> {
@@ -254,11 +309,19 @@ class BossEncounterController {
         boss: BossEntity,
         playerX: Float,
         playerY: Float,
-        projectileManager: ProjectileManager
+        projectileManager: ProjectileManager,
+        aggressionOverride: Float? = null
     ) {
+        val effectiveAggro = aggressionOverride
+            ?: com.example.spaceshooter.config.CombatBalanceConfiguration.bossAggressionMultiplier(boss.sector)
+        val sectorSpeedBoost = if (boss.sector <= 2 && aggressionOverride == null) {
+            1f
+        } else {
+            (1f + (effectiveAggro - 1f) * 0.55f).coerceIn(0.82f, 1.36f)
+        }
         if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) {
-            // Beginner-friendly predictable 3-way and dual-cannon bursts
-            val speed = 250f + boss.phase * 24f
+            // Predictable 3-way and dual-cannon bursts scaling smoothly with sector
+            val speed = (250f + boss.phase * 24f) * sectorSpeedBoost
             val baseAngle = atan2(playerY - boss.y, playerX - boss.x)
             val spreadCount = if (boss.phase >= 2) 2 else 1
             for (i in -spreadCount..spreadCount) {
@@ -279,7 +342,7 @@ class BossEncounterController {
         }
 
         if (boss.archetype == BossArchetype.ORBITAL_DESTROYER) {
-            val speed = 315f + boss.phase * 38f
+            val speed = (315f + boss.phase * 38f) * sectorSpeedBoost
             when (boss.phase) {
                 1 -> {
                     // Twin heavy wing salvo + center aimed orb
@@ -343,6 +406,219 @@ class BossEncounterController {
                             damage = 19f,
                             style = ProjectileStyle.BOSS_PLASMA,
                             color = boss.archetype.accentColor
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (boss.archetype == BossArchetype.VOID_REAPER) {
+            val baseSpd = BossAssetCatalog.configFor(boss.archetype)?.projectileBaseSpeed ?: 320f
+            val baseDmg = BossAssetCatalog.configFor(boss.archetype)?.projectileBaseDamage ?: 18f
+            val speed = (baseSpd + boss.phase * 34f) * sectorSpeedBoost
+            when (boss.phase) {
+                1 -> {
+                    // Twin scythe wing energy orbs sweeping inward + aimed violet bolt
+                    for (side in floatArrayOf(-1f, 1f)) {
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x + side * 58f,
+                            y = boss.y + boss.archetype.radius * 0.45f,
+                            vx = -side * 75f,
+                            vy = speed,
+                            radius = 8f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.ENEMY_ORB,
+                            color = boss.archetype.accentColor
+                        )
+                    }
+                    val a = atan2(playerY - boss.y, playerX - boss.x)
+                    projectileManager.spawn(
+                        fromPlayer = false,
+                        x = boss.x,
+                        y = boss.y + boss.archetype.radius * 0.55f,
+                        vx = cos(a) * speed,
+                        vy = sin(a) * speed,
+                        radius = 8f,
+                        damage = baseDmg + 2f,
+                        style = ProjectileStyle.BOSS_PLASMA,
+                        color = boss.archetype.primaryColor
+                    )
+                }
+                2 -> {
+                    // Crescent arc of 5 violet plasma blades
+                    val baseAngle = atan2(playerY - boss.y, playerX - boss.x)
+                    for (i in -2..2) {
+                        val a = baseAngle + i * 0.21f
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x + i * 16f,
+                            y = boss.y + boss.archetype.radius * 0.5f,
+                            vx = cos(a) * speed,
+                            vy = sin(a) * speed,
+                            radius = 7.5f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.ENEMY_DART,
+                            color = boss.archetype.accentColor
+                        )
+                    }
+                }
+                else -> {
+                    // Abyssal counter-rotating 8-arm singularity ring
+                    boss.spiralAngle -= 0.44f
+                    val arms = 8
+                    for (i in 0 until arms) {
+                        val a = boss.spiralAngle + i * ((Math.PI.toFloat() * 2f) / arms)
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x,
+                            y = boss.y,
+                            vx = cos(a) * speed * 0.90f,
+                            vy = sin(a) * speed * 0.90f,
+                            radius = 8f,
+                            damage = baseDmg + 2f,
+                            style = ProjectileStyle.ENEMY_ORB,
+                            color = boss.archetype.accentColor
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (boss.archetype == BossArchetype.TITAN_OVERLORD) {
+            val baseSpd = BossAssetCatalog.configFor(boss.archetype)?.projectileBaseSpeed ?: 295f
+            val baseDmg = BossAssetCatalog.configFor(boss.archetype)?.projectileBaseDamage ?: 20f
+            val speed = (baseSpd + boss.phase * 30f) * sectorSpeedBoost
+            when (boss.phase) {
+                1 -> {
+                    // Heavy industrial quad shoulder cannons
+                    for (offsetX in floatArrayOf(-56f, -24f, 24f, 56f)) {
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x + offsetX,
+                            y = boss.y + boss.archetype.radius * 0.58f,
+                            vx = offsetX * 0.45f,
+                            vy = speed,
+                            radius = 8.5f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.BOSS_PLASMA,
+                            color = boss.archetype.accentColor
+                        )
+                    }
+                }
+                2 -> {
+                    // Siege artillery fan + central molten reactor blast
+                    val baseAngle = atan2(playerY - boss.y, playerX - boss.x)
+                    for (i in -2..2) {
+                        val a = baseAngle + i * 0.16f
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x,
+                            y = boss.y + boss.archetype.radius * 0.62f,
+                            vx = cos(a) * speed,
+                            vy = sin(a) * speed,
+                            radius = if (i == 0) 10f else 7.5f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.ENEMY_ORB,
+                            color = if (i == 0) Color(0xFFFEF08A) else boss.archetype.accentColor
+                        )
+                    }
+                }
+                else -> {
+                    // Overdrive reactor barrage: 12-spoke industrial ring
+                    boss.spiralAngle += 0.34f
+                    val arms = 12
+                    for (i in 0 until arms) {
+                        val a = boss.spiralAngle + i * ((Math.PI.toFloat() * 2f) / arms)
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x,
+                            y = boss.y,
+                            vx = cos(a) * speed * 0.85f,
+                            vy = sin(a) * speed * 0.85f,
+                            radius = 8f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.BOSS_PLASMA,
+                            color = boss.archetype.accentColor
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (boss.archetype == BossArchetype.NEBULA_EMPEROR) {
+            val baseSpd = BossAssetCatalog.configFor(boss.archetype)?.projectileBaseSpeed ?: 330f
+            val baseDmg = BossAssetCatalog.configFor(boss.archetype)?.projectileBaseDamage ?: 21f
+            val speed = (baseSpd + boss.phase * 36f) * sectorSpeedBoost
+            when (boss.phase) {
+                1 -> {
+                    // Sovereign twin-lance cyan beams + outer gold orbs
+                    for (offsetX in floatArrayOf(-30f, 30f)) {
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x + offsetX,
+                            y = boss.y + boss.archetype.radius * 0.7f,
+                            vx = offsetX * 0.35f,
+                            vy = speed * 1.08f,
+                            radius = 8f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.ENEMY_DART,
+                            color = boss.archetype.accentColor
+                        )
+                    }
+                    val a = atan2(playerY - boss.y, playerX - boss.x)
+                    for (i in -1..1) {
+                        val ang = a + i * 0.24f
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x,
+                            y = boss.y + boss.archetype.radius * 0.55f,
+                            vx = cos(ang) * speed,
+                            vy = sin(ang) * speed,
+                            radius = 8.5f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.BOSS_PLASMA,
+                            color = Color(0xFFFACC15)
+                        )
+                    }
+                }
+                2 -> {
+                    // Regal 6-node crystal fan
+                    val baseAngle = atan2(playerY - boss.y, playerX - boss.x)
+                    for (i in -2..2) {
+                        val a = baseAngle + i * 0.15f
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x,
+                            y = boss.y + boss.archetype.radius * 0.6f,
+                            vx = cos(a) * speed,
+                            vy = sin(a) * speed,
+                            radius = 8f,
+                            damage = baseDmg,
+                            style = ProjectileStyle.BOSS_PLASMA,
+                            color = if (i % 2 == 0) boss.archetype.accentColor else Color(0xFFFACC15)
+                        )
+                    }
+                }
+                else -> {
+                    // Final Cosmic Sovereign 12-star alternating gold/cyan nova spiral
+                    boss.spiralAngle += 0.42f
+                    val arms = 12
+                    for (i in 0 until arms) {
+                        val a = boss.spiralAngle + i * ((Math.PI.toFloat() * 2f) / arms)
+                        projectileManager.spawn(
+                            fromPlayer = false,
+                            x = boss.x,
+                            y = boss.y,
+                            vx = cos(a) * speed * 0.90f,
+                            vy = sin(a) * speed * 0.90f,
+                            radius = 8f,
+                            damage = baseDmg + 1f,
+                            style = ProjectileStyle.ENEMY_ORB,
+                            color = if (i % 2 == 0) Color(0xFF22D3EE) else Color(0xFFFACC15)
                         )
                     }
                 }
@@ -435,7 +711,11 @@ class BossEncounterController {
         val spread = if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 1.25f else 1.7f
         val startAngle = (Math.PI.toFloat() / 2f) - spread * 0.5f
         val step = spread / (count - 1).coerceAtLeast(1)
-        val speed = if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) 225f else 265f + boss.sector * 14f
+        val speed = if (boss.archetype == BossArchetype.CYGNUS_GUARDIAN) {
+            225f + (boss.sector - 1).coerceIn(0, 10) * 6f
+        } else {
+            265f + boss.sector.coerceAtMost(12) * 10f
+        }
         for (i in 0 until count) {
             val a = startAngle + i * step
             projectileManager.spawn(

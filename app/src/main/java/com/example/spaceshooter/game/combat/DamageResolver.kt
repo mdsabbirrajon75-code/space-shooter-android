@@ -8,11 +8,15 @@ import com.example.spaceshooter.game.enemies.AsteroidObstacle
 import com.example.spaceshooter.game.enemies.EnemyBehaviorState
 import com.example.spaceshooter.game.enemies.EnemyCombatController
 import com.example.spaceshooter.game.enemies.EnemyEntity
+import com.example.spaceshooter.game.enemies3d.Enemy3DHitboxTest
+import com.example.spaceshooter.game.enemies3d.Enemy3DModelCatalog
 import com.example.spaceshooter.game.player.PlayerShipState
 import com.example.spaceshooter.game.powerups.PowerUpDefinition
 import com.example.spaceshooter.game.powerups.PowerUpId
 import com.example.spaceshooter.game.powerups.PowerUpManager
 import com.example.spaceshooter.game.projectiles.ProjectileManager
+
+import com.example.spaceshooter.game.procedural.XpEvolutionController
 
 data class CollisionOutcome(
     val scoreGained: Long = 0L,
@@ -20,7 +24,9 @@ data class CollisionOutcome(
     val enemiesDefeated: Int = 0,
     val powerUpsCollected: List<PowerUpDefinition> = emptyList(),
     val playerLostLife: Boolean = false,
-    val gameOver: Boolean = false
+    val gameOver: Boolean = false,
+    val damageTaken: Float = 0f,
+    val activityXpGained: Long = 0L
 )
 
 /**
@@ -36,11 +42,13 @@ class DamageResolver {
         bossController: BossEncounterController,
         powerUpManager: PowerUpManager,
         eventManager: CombatEventManager,
+        sector: Int = 1,
         onEnemyDefeatedDrop: (EnemyEntity) -> Unit
     ): CollisionOutcome {
         var scoreGained = 0L
         var creditsGained = 0
         var enemiesDefeated = 0
+        var activityXpGained = 0L
         val collectedPowerUps = mutableListOf<PowerUpDefinition>()
         var playerLostLife = false
         var gameOver = false
@@ -95,8 +103,18 @@ class DamageResolver {
                 if (!enemy.active || enemy.state == EnemyBehaviorState.DEFEATED) continue
                 if (proj.hitTargetIds.contains(enemy.id)) continue
 
-                val r = proj.radius + enemy.category.radius
-                if (distSq(proj.x, proj.y, enemy.x, enemy.y) <= r * r) {
+                val spec = Enemy3DModelCatalog.specFor(enemy.model3dId)
+                if (Enemy3DHitboxTest.intersectsCircle(
+                        circleX = proj.x,
+                        circleY = proj.y,
+                        circleRadius = proj.radius,
+                        enemyX = enemy.x,
+                        enemyY = enemy.y,
+                        headingYawDeg = enemy.headingYawDeg,
+                        bankRollDeg = enemy.bankRollDeg,
+                        hitbox = spec.hitbox3D
+                    )
+                ) {
                     proj.hitTargetIds.add(enemy.id)
                     val dmg = if (enemy.category.name == "ARMORED") proj.damage * 0.85f else proj.damage
                     enemy.health.damage(dmg)
@@ -104,7 +122,7 @@ class DamageResolver {
                     if (enemy.state != EnemyBehaviorState.ENTERING) {
                         enemy.state = EnemyBehaviorState.DAMAGED
                     }
-                    eventManager.emit(CombatEvent.EnemyDamaged(proj.x, proj.y, dmg.toInt(), enemy.category.accentColor))
+                    eventManager.emit(CombatEvent.EnemyDamaged(proj.x, proj.y, dmg.toInt(), spec.accentColor))
 
                     if (!enemy.health.isAlive) {
                         enemy.state = EnemyBehaviorState.DEFEATED
@@ -114,13 +132,15 @@ class DamageResolver {
                         val cr = (enemy.category.creditReward * creditMult).toInt()
                         scoreGained += pts
                         creditsGained += cr
+                        activityXpGained += XpEvolutionController.xpForEnemyDefeat(enemy.category, sector)
                         eventManager.emit(
                             CombatEvent.EnemyDefeated(
-                                enemy.x,
-                                enemy.y,
-                                pts.toInt(),
+                                x = enemy.x,
+                                y = enemy.y,
+                                scoreAwarded = pts.toInt(),
                                 isBoss = false,
-                                color = enemy.category.primaryColor
+                                color = spec.accentColor,
+                                explosionEffectId = enemy.explosionEffectId
                             )
                         )
                         onEnemyDefeatedDrop(enemy)
@@ -201,16 +221,35 @@ class DamageResolver {
         if (!hasAegis && !player.isInvulnerable) {
             for (enemy in enemyController.enemies) {
                 if (!enemy.active) continue
-                val r = player.radius * 0.75f + enemy.category.radius * 0.85f
-                if (distSq(player.x, player.y, enemy.x, enemy.y) <= r * r) {
+                val spec = Enemy3DModelCatalog.specFor(enemy.model3dId)
+                if (Enemy3DHitboxTest.intersectsCircle(
+                        circleX = player.x,
+                        circleY = player.y,
+                        circleRadius = player.radius * 0.75f,
+                        enemyX = enemy.x,
+                        enemyY = enemy.y,
+                        headingYawDeg = enemy.headingYawDeg,
+                        bankRollDeg = enemy.bankRollDeg,
+                        hitbox = spec.hitbox3D,
+                        scaleFactor = 0.88f
+                    )
+                ) {
                     incomingPlayerDamage += 28f
                     enemy.health.damage(45f)
                     if (!enemy.health.isAlive) {
                         enemy.active = false
                         enemy.state = EnemyBehaviorState.DEFEATED
                         enemiesDefeated++
+                        activityXpGained += XpEvolutionController.xpForEnemyDefeat(enemy.category, sector)
                         eventManager.emit(
-                            CombatEvent.EnemyDefeated(enemy.x, enemy.y, enemy.category.scoreReward, false, enemy.category.primaryColor)
+                            CombatEvent.EnemyDefeated(
+                                x = enemy.x,
+                                y = enemy.y,
+                                scoreAwarded = enemy.category.scoreReward,
+                                isBoss = false,
+                                color = spec.accentColor,
+                                explosionEffectId = enemy.explosionEffectId
+                            )
                         )
                     }
                     break
@@ -239,7 +278,9 @@ class DamageResolver {
         }
 
         if (incomingPlayerDamage > 0f) {
-            val reducedDamage = if (hasPhase) incomingPlayerDamage * 0.4f else incomingPlayerDamage
+            val phaseMult = if (hasPhase) 0.4f else 1f
+            val defenseMult = (1f - player.defenseReduction).coerceIn(0.65f, 1f)
+            val reducedDamage = incomingPlayerDamage * phaseMult * defenseMult
             val shieldWasActive = player.shield.isActive
             val overflow = player.shield.absorbDamage(reducedDamage)
             val shieldBroke = shieldWasActive && !player.shield.isActive
@@ -276,7 +317,9 @@ class DamageResolver {
             enemiesDefeated = enemiesDefeated,
             powerUpsCollected = collectedPowerUps,
             playerLostLife = playerLostLife,
-            gameOver = gameOver
+            gameOver = gameOver,
+            damageTaken = incomingPlayerDamage,
+            activityXpGained = activityXpGained
         )
     }
 

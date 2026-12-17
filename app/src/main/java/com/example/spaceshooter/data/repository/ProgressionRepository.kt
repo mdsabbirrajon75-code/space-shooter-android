@@ -5,11 +5,15 @@ import com.example.spaceshooter.config.PlayerXpSystem
 import com.example.spaceshooter.config.ShipId
 import com.example.spaceshooter.config.UpgradeType
 import com.example.spaceshooter.data.storage.AchievementEntity
+import com.example.spaceshooter.data.storage.LevelRangeCodec
 import com.example.spaceshooter.data.storage.PlayerProfileEntity
 import com.example.spaceshooter.data.storage.RunHistoryEntity
 import com.example.spaceshooter.data.storage.SpaceShooterDao
+import com.example.spaceshooter.game.levels.LevelCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class MissionSummary(
     val score: Long,
@@ -20,13 +24,20 @@ data class MissionSummary(
     val creditsEarned: Int,
     val shipId: ShipId,
     val victory: Boolean,
-    val bossName: String? = null
+    val bossName: String? = null,
+    val firstClearCreditBonus: Int = 0,
+    val missionRunId: Long = 0L,
+    val gameplayXpEarned: Long = 0L,
+    val wavesCompleted: Int = 0,
+    val includeActivityXp: Boolean = false
 )
 
 data class MissionPersistenceResult(
     val updatedProfile: PlayerProfileEntity,
     val newlyUnlockedAchievements: List<AchievementEntity>,
     val isNewHighScore: Boolean,
+    val creditsGained: Int = 0,
+    val firstClearBonusAwarded: Boolean = false,
     val xpGained: Long = 0L,
     val previousXp: Long = 0L,
     val newXp: Long = 0L,
@@ -37,6 +48,9 @@ data class MissionPersistenceResult(
 )
 
 class ProgressionRepository(private val dao: SpaceShooterDao) {
+
+    private val missionRecordMutex = Mutex()
+    private val processedMissionRuns = mutableMapOf<Long, MissionPersistenceResult>()
 
     val profileFlow: Flow<PlayerProfileEntity> = dao.observeProfile().map { it ?: PlayerProfileEntity() }
     val achievementsFlow: Flow<List<AchievementEntity>> = dao.observeAchievements()
@@ -92,45 +106,85 @@ class ProgressionRepository(private val dao: SpaceShooterDao) {
         return true
     }
 
-    suspend fun recordMissionResult(summary: MissionSummary): MissionPersistenceResult {
+    suspend fun recordMissionResult(summary: MissionSummary): MissionPersistenceResult = missionRecordMutex.withLock {
+        if (summary.missionRunId > 0L) {
+            processedMissionRuns[summary.missionRunId]?.let { existing ->
+                return@withLock existing.copy(duplicateRewardSkipped = true)
+            }
+        }
         ensureInitialized()
         val current = dao.getProfileOnce() ?: PlayerProfileEntity()
         val isNewHigh = summary.score > current.highScore
         val levelNumber = summary.sectorReached.coerceAtLeast(1)
 
-        val clearedLevels = current.clearedLevelSet().toMutableSet()
-        val defeatedBossLevels = current.defeatedBossLevelSet().toMutableSet()
-        val alreadyClearedBefore = clearedLevels.contains(levelNumber)
-        val alreadyDefeatedBossBefore = defeatedBossLevels.contains(levelNumber)
+        val alreadyClearedBefore = current.isLevelCleared(levelNumber)
+        val alreadyDefeatedBossBefore = current.isLevelBossDefeated(levelNumber)
 
-        var xpGained = 0L
-        if (summary.bossesDefeated > 0 && !alreadyDefeatedBossBefore) {
-            xpGained += CombatBalanceConfiguration.bossXpForLevel(levelNumber).toLong()
-            defeatedBossLevels.add(levelNumber)
+        var xpGained = summary.gameplayXpEarned.coerceAtLeast(0L)
+        var firstClearCredits = 0
+        var nextClearedIds = current.clearedLevelIds
+        var nextDefeatedBossIds = current.defeatedBossLevelIds
+        var nextUnlockedIds = current.unlockedLevelIds
+
+        if (summary.bossesDefeated > 0) {
+            if (!alreadyDefeatedBossBefore) {
+                xpGained += CombatBalanceConfiguration.bossXpForLevel(levelNumber).toLong()
+                nextDefeatedBossIds = LevelRangeCodec.add(nextDefeatedBossIds, levelNumber)
+            } else if (summary.includeActivityXp) {
+                xpGained += com.example.spaceshooter.game.procedural.XpEvolutionController
+                    .xpForBossDefeat(levelNumber, alreadyDefeatedFirstTime = true)
+            }
         }
-        if (summary.victory && !alreadyClearedBefore) {
-            xpGained += CombatBalanceConfiguration.clearXpForLevel(levelNumber).toLong()
-            clearedLevels.add(levelNumber)
+        if (summary.victory) {
+            val nextLevelToUnlock = if (levelNumber < Int.MAX_VALUE) levelNumber + 1 else Int.MAX_VALUE
+            nextUnlockedIds = LevelRangeCodec.add(nextUnlockedIds, 1)
+            nextUnlockedIds = LevelRangeCodec.add(nextUnlockedIds, levelNumber)
+            nextUnlockedIds = LevelRangeCodec.add(nextUnlockedIds, nextLevelToUnlock)
+            if (!alreadyClearedBefore) {
+                xpGained += CombatBalanceConfiguration.clearXpForLevel(levelNumber).toLong()
+                firstClearCredits = summary.firstClearCreditBonus.coerceAtLeast(0)
+                nextClearedIds = LevelRangeCodec.add(nextClearedIds, levelNumber)
+            }
         }
 
+        val totalCreditsGained = (summary.creditsEarned.coerceAtLeast(0).toLong() + firstClearCredits.toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
         val previousXp = current.xp
         val previousProgress = PlayerXpSystem.calculateProgress(previousXp)
         val newXp = previousXp + xpGained
         val newProgress = PlayerXpSystem.calculateProgress(newXp)
         val duplicateSkipped = summary.victory && alreadyClearedBefore && alreadyDefeatedBossBefore
 
+        val safeCredits = (current.credits.toLong() + totalCreditsGained.toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        val safeTotalKills = (current.totalKills.toLong() + summary.enemiesDefeated.coerceAtLeast(0).toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        val safeTotalBosses = (current.totalBossesDefeated.toLong() + summary.bossesDefeated.coerceAtLeast(0).toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        val safeTotalMissions = (current.totalMissionsPlayed.toLong() + 1L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        val safeTotalPowerUps = (current.totalPowerUpsCollected.toLong() + summary.powerUpsCollected.coerceAtLeast(0).toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+
         var updatedProfile = current.copy(
-            credits = current.credits + summary.creditsEarned,
+            credits = safeCredits,
             xp = newXp,
             pilotRank = newProgress.level,
             highScore = maxOf(current.highScore, summary.score),
             highestSector = maxOf(current.highestSector, levelNumber),
-            totalKills = current.totalKills + summary.enemiesDefeated,
-            totalBossesDefeated = current.totalBossesDefeated + summary.bossesDefeated,
-            totalMissionsPlayed = current.totalMissionsPlayed + 1,
-            totalPowerUpsCollected = current.totalPowerUpsCollected + summary.powerUpsCollected,
-            clearedLevelIds = clearedLevels.sorted().joinToString(","),
-            defeatedBossLevelIds = defeatedBossLevels.sorted().joinToString(",")
+            totalKills = safeTotalKills,
+            totalBossesDefeated = safeTotalBosses,
+            totalMissionsPlayed = safeTotalMissions,
+            totalPowerUpsCollected = safeTotalPowerUps,
+            clearedLevelIds = nextClearedIds,
+            defeatedBossLevelIds = nextDefeatedBossIds,
+            unlockedLevelIds = nextUnlockedIds
         ).withUpdatedLevelBestScore(levelNumber, summary.score)
 
         dao.insertRun(
@@ -139,7 +193,7 @@ class ProgressionRepository(private val dao: SpaceShooterDao) {
                 sectorReached = levelNumber,
                 enemiesDefeated = summary.enemiesDefeated,
                 bossesDefeated = summary.bossesDefeated,
-                creditsEarned = summary.creditsEarned,
+                creditsEarned = totalCreditsGained,
                 shipId = summary.shipId.storageKey,
                 victory = summary.victory
             )
@@ -177,25 +231,45 @@ class ProgressionRepository(private val dao: SpaceShooterDao) {
             }
         }
 
+        if (summary.includeActivityXp && newlyUnlocked.isNotEmpty()) {
+            val achXp = newlyUnlocked.size.toLong() *
+                com.example.spaceshooter.game.procedural.XpEvolutionController.xpForAchievementUnlock()
+            xpGained += achXp
+            val finalXp = updatedProfile.xp + achXp
+            val finalProgress = PlayerXpSystem.calculateProgress(finalXp)
+            updatedProfile = updatedProfile.copy(xp = finalXp, pilotRank = finalProgress.level)
+        }
+
+        val finalNewProgress = PlayerXpSystem.calculateProgress(updatedProfile.xp)
+
         if (bonusCredits > 0) {
-            updatedProfile = updatedProfile.copy(credits = updatedProfile.credits + bonusCredits)
+            updatedProfile = updatedProfile.copy(
+                credits = (updatedProfile.credits.toLong() + bonusCredits.toLong())
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            )
         }
 
         dao.upsertProfile(updatedProfile)
         dao.upsertAchievements(updatedAchievements)
 
-        return MissionPersistenceResult(
+        val result = MissionPersistenceResult(
             updatedProfile = updatedProfile,
             newlyUnlockedAchievements = newlyUnlocked,
             isNewHighScore = isNewHigh,
+            creditsGained = totalCreditsGained,
+            firstClearBonusAwarded = firstClearCredits > 0,
             xpGained = xpGained,
             previousXp = previousXp,
-            newXp = newXp,
+            newXp = updatedProfile.xp,
             previousLevel = previousProgress.level,
-            newLevel = newProgress.level,
-            leveledUp = newProgress.level > previousProgress.level,
+            newLevel = finalNewProgress.level,
+            leveledUp = finalNewProgress.level > previousProgress.level,
             duplicateRewardSkipped = duplicateSkipped
         )
+        if (summary.missionRunId > 0L) {
+            processedMissionRuns[summary.missionRunId] = result
+        }
+        return@withLock result
     }
 
     private suspend fun evaluateAchievementProgress(achievementId: String, progress: Int) {

@@ -27,7 +27,8 @@ data class PlayerProfileEntity(
     val magnetUpgradeLevel: Int = 0,
     val clearedLevelIds: String = "",
     val defeatedBossLevelIds: String = "",
-    val levelBestScores: String = ""
+    val levelBestScores: String = "",
+    val unlockedLevelIds: String = "1"
 ) {
     fun unlockedShipSet(): Set<ShipId> =
         unlockedShipIds.split(",")
@@ -36,17 +37,64 @@ data class PlayerProfileEntity(
             .toSet()
 
     fun clearedLevelSet(): Set<Int> =
-        clearedLevelIds.split(",")
-            .mapNotNull { it.trim().toIntOrNull() }
-            .toSet()
+        LevelRangeCodec.decodeToSet(clearedLevelIds)
 
     fun defeatedBossLevelSet(): Set<Int> =
-        defeatedBossLevelIds.split(",")
-            .mapNotNull { it.trim().toIntOrNull() }
-            .toSet()
+        LevelRangeCodec.decodeToSet(defeatedBossLevelIds)
 
-    fun isLevelUnlocked(levelNumber: Int): Boolean =
-        levelNumber <= 1 || clearedLevelSet().contains(levelNumber - 1)
+    fun unlockedLevelSet(): Set<Int> {
+        val explicit = LevelRangeCodec.decodeToSet(unlockedLevelIds)
+        val cleared = clearedLevelSet()
+        val result = linkedSetOf(1)
+        result.addAll(explicit)
+        cleared.forEach { lvl ->
+            result.add(lvl)
+            if (lvl < Int.MAX_VALUE) result.add(lvl + 1)
+        }
+        return result
+    }
+
+    fun isLevelCleared(levelNumber: Int): Boolean =
+        levelNumber >= 1 && LevelRangeCodec.contains(clearedLevelIds, levelNumber)
+
+    fun isLevelBossDefeated(levelNumber: Int): Boolean =
+        levelNumber >= 1 && LevelRangeCodec.contains(defeatedBossLevelIds, levelNumber)
+
+    fun isLevelUnlocked(levelNumber: Int): Boolean {
+        if (levelNumber <= 1) return true
+        if (LevelRangeCodec.contains(unlockedLevelIds, levelNumber)) return true
+        return LevelRangeCodec.contains(clearedLevelIds, levelNumber - 1) ||
+            LevelRangeCodec.contains(clearedLevelIds, levelNumber)
+    }
+
+    fun highestClearedLevel(): Int =
+        LevelRangeCodec.maxValue(clearedLevelIds).coerceAtLeast(0)
+
+    fun highestUnlockedLevel(): Int {
+        val maxExplicit = LevelRangeCodec.maxValue(unlockedLevelIds)
+        val maxCleared = LevelRangeCodec.maxValue(clearedLevelIds)
+        val derivedNext = if (maxCleared in 1 until Int.MAX_VALUE) maxCleared + 1 else maxCleared
+        return maxOf(1, maxExplicit, derivedNext)
+    }
+
+    fun withLevelCleared(levelNumber: Int): PlayerProfileEntity =
+        copy(clearedLevelIds = LevelRangeCodec.add(clearedLevelIds, levelNumber))
+
+    fun withBossDefeatedForLevel(levelNumber: Int): PlayerProfileEntity =
+        copy(defeatedBossLevelIds = LevelRangeCodec.add(defeatedBossLevelIds, levelNumber))
+
+    fun withLevelsUnlocked(vararg levelNumbers: Int): PlayerProfileEntity {
+        var encoded = unlockedLevelIds
+        if (!LevelRangeCodec.contains(encoded, 1)) {
+            encoded = LevelRangeCodec.add(encoded, 1)
+        }
+        for (lvl in levelNumbers) {
+            if (lvl >= 1) {
+                encoded = LevelRangeCodec.add(encoded, lvl)
+            }
+        }
+        return copy(unlockedLevelIds = encoded)
+    }
 
     fun bestScoreMap(): Map<Int, Long> =
         levelBestScores.split(",")
@@ -114,3 +162,122 @@ data class RunHistoryEntity(
     val shipId: String,
     val victory: Boolean
 )
+
+object LevelRangeCodec {
+
+    fun parseRanges(encoded: String): List<IntRange> {
+        if (encoded.isBlank()) return emptyList()
+        val raw = mutableListOf<IntRange>()
+        for (token in encoded.split(",")) {
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) continue
+            val dashIndex = trimmed.indexOf('-')
+            if (dashIndex > 0) {
+                val start = trimmed.substring(0, dashIndex).trim().toIntOrNull()
+                val end = trimmed.substring(dashIndex + 1).trim().toIntOrNull()
+                if (start != null && end != null && start >= 1 && end >= 1) {
+                    raw.add(minOf(start, end)..maxOf(start, end))
+                }
+            } else {
+                val value = trimmed.toIntOrNull()
+                if (value != null && value >= 1) {
+                    raw.add(value..value)
+                }
+            }
+        }
+        if (raw.size <= 1) return raw
+        raw.sortBy { it.first }
+        val merged = mutableListOf<IntRange>()
+        for (r in raw) {
+            if (merged.isEmpty()) {
+                merged.add(r)
+            } else {
+                val prev = merged.last()
+                if (prev.last.toLong() + 1L >= r.first.toLong()) {
+                    merged[merged.lastIndex] = prev.first..maxOf(prev.last, r.last)
+                } else {
+                    merged.add(r)
+                }
+            }
+        }
+        return merged
+    }
+
+    fun contains(encoded: String, levelNumber: Int): Boolean {
+        if (levelNumber < 1 || encoded.isBlank()) return false
+        for (token in encoded.split(",")) {
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) continue
+            val dashIndex = trimmed.indexOf('-')
+            if (dashIndex > 0) {
+                val start = trimmed.substring(0, dashIndex).trim().toIntOrNull() ?: continue
+                val end = trimmed.substring(dashIndex + 1).trim().toIntOrNull() ?: continue
+                if (levelNumber in minOf(start, end)..maxOf(start, end)) return true
+            } else {
+                val value = trimmed.toIntOrNull() ?: continue
+                if (value == levelNumber) return true
+            }
+        }
+        return false
+    }
+
+    fun maxValue(encoded: String): Int {
+        if (encoded.isBlank()) return 0
+        var best = 0
+        for (token in encoded.split(",")) {
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) continue
+            val dashIndex = trimmed.indexOf('-')
+            if (dashIndex > 0) {
+                val start = trimmed.substring(0, dashIndex).trim().toIntOrNull() ?: continue
+                val end = trimmed.substring(dashIndex + 1).trim().toIntOrNull() ?: continue
+                best = maxOf(best, maxOf(start, end))
+            } else {
+                val value = trimmed.toIntOrNull() ?: continue
+                best = maxOf(best, value)
+            }
+        }
+        return best
+    }
+
+    fun add(encoded: String, levelNumber: Int): String {
+        if (levelNumber < 1) return encoded
+        val ranges = parseRanges(encoded).toMutableList()
+        ranges.add(levelNumber..levelNumber)
+        ranges.sortBy { it.first }
+        val merged = mutableListOf<IntRange>()
+        for (r in ranges) {
+            if (merged.isEmpty()) {
+                merged.add(r)
+            } else {
+                val prev = merged.last()
+                if (prev.last.toLong() + 1L >= r.first.toLong()) {
+                    merged[merged.lastIndex] = prev.first..maxOf(prev.last, r.last)
+                } else {
+                    merged.add(r)
+                }
+            }
+        }
+        val totalCount = merged.sumOf { (it.last.toLong() - it.first.toLong() + 1L) }
+        return if (totalCount <= 10L) {
+            merged.flatMap { it.toList() }.joinToString(",")
+        } else {
+            merged.joinToString(",") { r ->
+                if (r.first == r.last) "${r.first}" else "${r.first}-${r.last}"
+            }
+        }
+    }
+
+    fun decodeToSet(encoded: String): Set<Int> {
+        val ranges = parseRanges(encoded)
+        if (ranges.isEmpty()) return emptySet()
+        val out = linkedSetOf<Int>()
+        for (r in ranges) {
+            for (v in r) {
+                out.add(v)
+            }
+        }
+        return out
+    }
+}
+

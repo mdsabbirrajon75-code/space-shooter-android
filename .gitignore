@@ -38,3 +38,6 @@ debug.keystore
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Google AI Studio temporary project metadata and generated media
+.aistudio/

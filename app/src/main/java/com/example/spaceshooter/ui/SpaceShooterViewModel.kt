@@ -18,6 +18,7 @@ import com.example.spaceshooter.data.repository.ProgressionRepository
 import com.example.spaceshooter.data.storage.AchievementEntity
 import com.example.spaceshooter.data.storage.GameSettings
 import com.example.spaceshooter.data.storage.PlayerProfileEntity
+import com.example.spaceshooter.data.storage.ProceduralTelemetryRepository
 import com.example.spaceshooter.data.storage.RunHistoryEntity
 import com.example.spaceshooter.data.storage.SettingsRepository
 import com.example.spaceshooter.data.storage.SpaceShooterDatabase
@@ -25,6 +26,7 @@ import com.example.spaceshooter.data.storage.VisualQuality
 import com.example.spaceshooter.game.GameEngine
 import com.example.spaceshooter.game.HudSnapshot
 import com.example.spaceshooter.game.components.GameState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +39,7 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
     private val database = SpaceShooterDatabase.getInstance(application)
     private val progressionRepo = ProgressionRepository(database.spaceShooterDao())
     private val settingsRepo = SettingsRepository(application)
+    private val telemetryRepo = ProceduralTelemetryRepository(application)
     val audioManager = GameAudioManager(application)
 
     private val _gameState = MutableStateFlow(GameState.LOADING)
@@ -59,6 +62,7 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
 
     private var returnStateFromSettings: GameState = GameState.MAIN_MENU
     private var prePauseState: GameState = GameState.PLAYING
+    private var missionPersistenceJob: Job? = null
 
     val profile: StateFlow<PlayerProfileEntity> = progressionRepo.profileFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerProfileEntity())
@@ -82,9 +86,14 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
             }
         },
         onMissionFinished = { summary ->
+            val currentSum = _lastSummary.value
+            if (currentSum != null && summary.missionRunId > 0L && currentSum.missionRunId == summary.missionRunId) {
+                return@GameEngine
+            }
             _lastSummary.value = summary
-            viewModelScope.launch {
+            missionPersistenceJob = viewModelScope.launch {
                 val res = progressionRepo.recordMissionResult(summary)
+                telemetryRepo.save(engine.exportProceduralState())
                 _lastMissionResult.value = res
             }
         }
@@ -94,6 +103,7 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
         audioManager.initialize()
         viewModelScope.launch {
             progressionRepo.ensureInitialized()
+            engine.restoreProceduralState(telemetryRepo.loadOnce())
             settings.collect { s ->
                 audioManager.setVolumes(s.musicVolume, s.sfxVolume)
                 engine.updateSettings(s)
@@ -121,6 +131,10 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
             GameState.SETTINGS -> {
                 engine.stepMenuBackground(dt)
             }
+            GameState.GAME_OVER,
+            GameState.RESULTS -> {
+                engine.stepDestructionEffects(dt)
+            }
             else -> Unit
         }
         _frameTick.value = _frameTick.value + 1L
@@ -129,15 +143,30 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
     private fun currentEffectiveProfile(): PlayerProfileEntity =
         _lastMissionResult.value?.updatedProfile ?: profile.value
 
-    fun openLevelSelection() {
-        audioManager.playSfx(SoundEffect.MENU_CLICK)
-        engine.cleanupMissionEntities()
-        // Keep selection valid (ensure selected level is unlocked)
-        val currentSel = _selectedLevelNumber.value
-        if (!currentEffectiveProfile().isLevelUnlocked(currentSel)) {
-            _selectedLevelNumber.value = 1
+    private inline fun runAfterMissionPersistence(crossinline block: () -> Unit) {
+        val activeJob = missionPersistenceJob
+        if (activeJob != null && activeJob.isActive) {
+            viewModelScope.launch {
+                activeJob.join()
+                block()
+            }
+        } else {
+            block()
         }
-        _gameState.value = GameState.LEVEL_SELECTION
+    }
+
+    fun openLevelSelection() {
+        runAfterMissionPersistence {
+            audioManager.playSfx(SoundEffect.MENU_CLICK)
+            engine.cleanupMissionEntities()
+            // Keep selection valid (ensure selected level is unlocked)
+            val activeProfile = currentEffectiveProfile()
+            val currentSel = _selectedLevelNumber.value
+            if (!activeProfile.isLevelUnlocked(currentSel)) {
+                _selectedLevelNumber.value = activeProfile.highestUnlockedLevel()
+            }
+            _gameState.value = GameState.LEVEL_SELECTION
+        }
     }
 
     fun selectLevel(levelNumber: Int) {
@@ -160,17 +189,23 @@ class SpaceShooterViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun replayCurrentLevel() {
-        startNewMission(engine.currentLevel.sectorNumber)
+        val sectorToReplay = engine.currentLevel.sectorNumber
+        runAfterMissionPersistence {
+            startNewMission(sectorToReplay)
+        }
     }
 
     fun continueNextSector() {
-        val nextLevel = engine.currentLevel.sectorNumber + 1
-        if (com.example.spaceshooter.game.levels.LevelCatalog.hasNextCampaignLevel(engine.currentLevel.sectorNumber) &&
-            currentEffectiveProfile().isLevelUnlocked(nextLevel)
-        ) {
-            startNewMission(nextLevel)
-        } else {
-            openLevelSelection()
+        val finishedSector = engine.currentLevel.sectorNumber
+        runAfterMissionPersistence {
+            val nextLevel = if (finishedSector < Int.MAX_VALUE) finishedSector + 1 else Int.MAX_VALUE
+            if (com.example.spaceshooter.game.levels.LevelCatalog.hasNextCampaignLevel(finishedSector) &&
+                currentEffectiveProfile().isLevelUnlocked(nextLevel)
+            ) {
+                startNewMission(nextLevel)
+            } else {
+                openLevelSelection()
+            }
         }
     }
 
