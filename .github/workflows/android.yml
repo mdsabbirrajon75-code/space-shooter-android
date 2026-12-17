@@ -36,10 +36,10 @@ jobs:
           packages: platform-tools
       - name: Run unit and Robolectric tests
         continue-on-error: true
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: bash ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Run Android lint
         continue-on-error: true
-        run: ./gradlew --no-daemon :app:lintDebug
+        run: bash ./gradlew --no-daemon :app:lintDebug
 
   release:
     name: Build signed APK and publish GitHub Release
@@ -90,7 +90,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: bash ./gradlew --no-daemon :app:assembleRelease
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
