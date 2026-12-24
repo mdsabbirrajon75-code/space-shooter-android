@@ -72,7 +72,17 @@ enum class BossEntranceTheme {
     LEVEL2_VOID_EMPEROR,
     VOID_REAPER_ABYSS,
     TITAN_OVERLORD_FORGE,
-    NEBULA_EMPEROR_CROWN
+    NEBULA_EMPEROR_CROWN,
+    ABYSSAL_LEVIATHAN_MAW,
+    XENOMORPH_QUEEN_HIVE,
+    ECLIPSE_SERAPH_CORONA,
+    RIFT_STALKER_TEAR,
+    NECRO_COLOSSUS_CRYPT,
+    STAR_EATER_SINGULARITY,
+    ASTRAL_ARACHNID_WEB,
+    CHRONO_CHIMERA_DIAL,
+    NULL_MATRIARCH_CATHEDRAL,
+    ENTROPY_APEX_SUPERNOVA
 }
 
 data class BossEntranceVisual(
@@ -187,6 +197,16 @@ class CombatEffectManager(maxParticles: Int = 220) {
             3 -> BossEntranceTheme.VOID_REAPER_ABYSS
             4 -> BossEntranceTheme.TITAN_OVERLORD_FORGE
             5 -> BossEntranceTheme.NEBULA_EMPEROR_CROWN
+            6 -> BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW
+            7 -> BossEntranceTheme.XENOMORPH_QUEEN_HIVE
+            8 -> BossEntranceTheme.ECLIPSE_SERAPH_CORONA
+            9 -> BossEntranceTheme.RIFT_STALKER_TEAR
+            10 -> BossEntranceTheme.NECRO_COLOSSUS_CRYPT
+            11 -> BossEntranceTheme.STAR_EATER_SINGULARITY
+            12 -> BossEntranceTheme.ASTRAL_ARACHNID_WEB
+            13 -> BossEntranceTheme.CHRONO_CHIMERA_DIAL
+            14 -> BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL
+            15 -> BossEntranceTheme.ENTROPY_APEX_SUPERNOVA
             else -> BossEntranceTheme.LEVEL1_CYBER_TITAN
         }
         bossEntrance.active = true
@@ -199,6 +219,7 @@ class CombatEffectManager(maxParticles: Int = 220) {
         bossEntrance.fadeDuration = when (theme) {
             BossEntranceTheme.LEVEL1_CYBER_TITAN -> 0.65f
             BossEntranceTheme.LEVEL2_VOID_EMPEROR -> 0.72f
+            BossEntranceTheme.ENTROPY_APEX_SUPERNOVA -> 0.86f
             else -> 0.75f
         }
         bossEntrance.fadeTimer = bossEntrance.fadeDuration
@@ -211,6 +232,16 @@ class CombatEffectManager(maxParticles: Int = 220) {
             BossEntranceTheme.VOID_REAPER_ABYSS -> Color(0xFFC084FC)
             BossEntranceTheme.TITAN_OVERLORD_FORGE -> Color(0xFFFB923C)
             BossEntranceTheme.NEBULA_EMPEROR_CROWN -> Color(0xFF22D3EE)
+            BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW -> Color(0xFF22D3EE)
+            BossEntranceTheme.XENOMORPH_QUEEN_HIVE -> Color(0xFF22C55E)
+            BossEntranceTheme.ECLIPSE_SERAPH_CORONA -> Color(0xFFEF4444)
+            BossEntranceTheme.RIFT_STALKER_TEAR -> Color(0xFFE879F9)
+            BossEntranceTheme.NECRO_COLOSSUS_CRYPT -> Color(0xFF84CC16)
+            BossEntranceTheme.STAR_EATER_SINGULARITY -> Color(0xFFF59E0B)
+            BossEntranceTheme.ASTRAL_ARACHNID_WEB -> Color(0xFF2DD4BF)
+            BossEntranceTheme.CHRONO_CHIMERA_DIAL -> Color(0xFF14B8A6)
+            BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL -> Color(0xFFFB7185)
+            BossEntranceTheme.ENTROPY_APEX_SUPERNOVA -> Color(0xFF38BDF8)
         }
         spawnShockwave(x, y, maxRadius = 175f, color = ringColor, duration = 0.55f)
         if (quality != VisualQuality.LOW) {
@@ -240,6 +271,16 @@ class CombatEffectManager(maxParticles: Int = 220) {
                 3 -> BossEntranceTheme.VOID_REAPER_ABYSS
                 4 -> BossEntranceTheme.TITAN_OVERLORD_FORGE
                 5 -> BossEntranceTheme.NEBULA_EMPEROR_CROWN
+                6 -> BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW
+                7 -> BossEntranceTheme.XENOMORPH_QUEEN_HIVE
+                8 -> BossEntranceTheme.ECLIPSE_SERAPH_CORONA
+                9 -> BossEntranceTheme.RIFT_STALKER_TEAR
+                10 -> BossEntranceTheme.NECRO_COLOSSUS_CRYPT
+                11 -> BossEntranceTheme.STAR_EATER_SINGULARITY
+                12 -> BossEntranceTheme.ASTRAL_ARACHNID_WEB
+                13 -> BossEntranceTheme.CHRONO_CHIMERA_DIAL
+                14 -> BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL
+                15 -> BossEntranceTheme.ENTROPY_APEX_SUPERNOVA
                 else -> BossEntranceTheme.LEVEL1_CYBER_TITAN
             }
         }
@@ -302,6 +343,30 @@ class CombatEffectManager(maxParticles: Int = 220) {
                     portalFlashColor = Color(0xFF38BDF8)
                     portalFlashAlpha = 0.40f
                     triggerShake(8f, 0.26f, enabled = true)
+                }
+            }
+            else -> {
+                val (primary, secondary, shakeAmp) = when (activeTheme) {
+                    BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW -> Triple(Color(0xFF22D3EE), Color(0xFFC026D3), 11f)
+                    BossEntranceTheme.XENOMORPH_QUEEN_HIVE -> Triple(Color(0xFF22C55E), Color(0xFF14B8A6), 11f)
+                    BossEntranceTheme.ECLIPSE_SERAPH_CORONA -> Triple(Color(0xFFEF4444), Color(0xFFF59E0B), 12f)
+                    BossEntranceTheme.RIFT_STALKER_TEAR -> Triple(Color(0xFFE879F9), Color(0xFF6366F1), 12f)
+                    BossEntranceTheme.NECRO_COLOSSUS_CRYPT -> Triple(Color(0xFF84CC16), Color(0xFFE2E8F0), 13f)
+                    BossEntranceTheme.STAR_EATER_SINGULARITY -> Triple(Color(0xFFF59E0B), Color(0xFF7E22CE), 14f)
+                    BossEntranceTheme.ASTRAL_ARACHNID_WEB -> Triple(Color(0xFF2DD4BF), Color(0xFF3B82F6), 11f)
+                    BossEntranceTheme.CHRONO_CHIMERA_DIAL -> Triple(Color(0xFF14B8A6), Color(0xFFFACC15), 12f)
+                    BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL -> Triple(Color(0xFFFB7185), Color(0xFF9F1239), 13f)
+                    else -> Triple(Color(0xFF38BDF8), Color(0xFFFDE047), 15f)
+                }
+                spawnShockwave(x, y, maxRadius = 315f, color = primary, duration = 0.68f)
+                spawnShockwave(x, y, maxRadius = 220f, color = secondary, duration = 0.50f)
+                spawnExplosion(x, y, primary, count = 24, speedRange = 285f, quality = quality)
+                spawnExplosion(x, y, secondary, count = 16, speedRange = 235f, quality = quality)
+                triggerArrivalGlow(x, y, radius = 30f, maxRadius = 225f, maxLife = 0.62f, color = primary)
+                if (screenEffectsEnabled) {
+                    portalFlashColor = primary
+                    portalFlashAlpha = 0.48f
+                    triggerShake(shakeAmp, 0.36f, enabled = true)
                 }
             }
         }
@@ -584,6 +649,30 @@ class CombatEffectManager(maxParticles: Int = 220) {
                             if (Random.nextFloat() < 0.55f) Color(0xFF22D3EE) else Color(0xFFFACC15)
                         BossEntranceTheme.LEVEL1_CYBER_TITAN ->
                             if (Random.nextFloat() < 0.65f) Color(0xFF67E8F9) else Color(0xFF38BDF8)
+                        BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW ->
+                            if (Random.nextFloat() < 0.55f) Color(0xFF22D3EE) else Color(0xFFC026D3)
+                        BossEntranceTheme.XENOMORPH_QUEEN_HIVE ->
+                            if (Random.nextFloat() < 0.62f) Color(0xFF4ADE80) else Color(0xFF14B8A6)
+                        BossEntranceTheme.ECLIPSE_SERAPH_CORONA ->
+                            if (Random.nextFloat() < 0.58f) Color(0xFFEF4444) else Color(0xFFFBBF24)
+                        BossEntranceTheme.RIFT_STALKER_TEAR ->
+                            if (Random.nextFloat() < 0.58f) Color(0xFFE879F9) else Color(0xFF818CF8)
+                        BossEntranceTheme.NECRO_COLOSSUS_CRYPT ->
+                            if (Random.nextFloat() < 0.64f) Color(0xFFA3E635) else Color(0xFFE2E8F0)
+                        BossEntranceTheme.STAR_EATER_SINGULARITY ->
+                            if (Random.nextFloat() < 0.58f) Color(0xFFFBBF24) else Color(0xFF9333EA)
+                        BossEntranceTheme.ASTRAL_ARACHNID_WEB ->
+                            if (Random.nextFloat() < 0.58f) Color(0xFF2DD4BF) else Color(0xFF60A5FA)
+                        BossEntranceTheme.CHRONO_CHIMERA_DIAL ->
+                            if (Random.nextFloat() < 0.56f) Color(0xFF2DD4BF) else Color(0xFFFACC15)
+                        BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL ->
+                            if (Random.nextFloat() < 0.58f) Color(0xFFFB7185) else Color(0xFFBE123C)
+                        BossEntranceTheme.ENTROPY_APEX_SUPERNOVA ->
+                            when (Random.nextInt(3)) {
+                                0 -> Color(0xFF22D3EE)
+                                1 -> Color(0xFFFDE047)
+                                else -> Color(0xFFA855F7)
+                            }
                     }
                     spawnDissolveSpark(
                         x = px,

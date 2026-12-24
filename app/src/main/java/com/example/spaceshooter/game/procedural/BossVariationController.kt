@@ -16,7 +16,7 @@ class BossVariationController(
     private val effectSelector: VisualEffectSelector = VisualEffectSelector()
 ) {
     /**
-     * Future-extensible Boss pool initialized with all 5 custom textured Bosses.
+     * Future-extensible Boss pool initialized with all 15 custom textured Bosses.
      */
     private val bossPool = com.example.spaceshooter.game.bosses.BossAssetCatalog
         .texturedArchetypes
@@ -39,6 +39,16 @@ class BossVariationController(
             3 -> BossArchetype.VOID_REAPER
             4 -> BossArchetype.TITAN_OVERLORD
             5 -> BossArchetype.NEBULA_EMPEROR
+            6 -> BossArchetype.ABYSSAL_LEVIATHAN
+            7 -> BossArchetype.XENOMORPH_QUEEN
+            8 -> BossArchetype.ECLIPSE_SERAPH
+            9 -> BossArchetype.RIFT_STALKER
+            10 -> BossArchetype.NECRO_COLOSSUS
+            11 -> BossArchetype.STAR_EATER
+            12 -> BossArchetype.ASTRAL_ARACHNID
+            13 -> BossArchetype.CHRONO_CHIMERA
+            14 -> BossArchetype.NULL_MATRIARCH
+            15 -> BossArchetype.ENTROPY_APEX
             else -> {
                 val weights = FloatArray(bossPool.size)
                 var total = 0f

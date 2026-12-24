@@ -21,7 +21,27 @@ enum class Enemy3DModelId(val assetId: String) {
     SPECTRE_WRAITH("enemy_3d_spectre_wraith"),
     SOLAR_BASTION("enemy_3d_solar_bastion"),
     NEBULA_PULSAR("enemy_3d_nebula_pulsar"),
-    APEX_DREADWING("enemy_3d_apex_dreadwing")
+    APEX_DREADWING("enemy_3d_apex_dreadwing"),
+    AETHER_RAZOR("enemy_3d_aether_razor"),
+    PULSE_HORNET("enemy_3d_pulse_hornet"),
+    MIRAGE_LANCER("enemy_3d_mirage_lancer"),
+    KESTREL_RECON("enemy_3d_kestrel_recon"),
+    ECLIPSE_WISP("enemy_3d_eclipse_wisp"),
+    CHRONO_NEEDLE("enemy_3d_chrono_needle"),
+    CRYO_FALCON("enemy_3d_cryo_falcon"),
+    MANTIS_FANG("enemy_3d_mantis_fang"),
+    SCARAB_DRONE("enemy_3d_scarab_drone"),
+    HIVE_WASP("enemy_3d_hive_wasp"),
+    KRAKEN_MAW("enemy_3d_kraken_maw"),
+    SERAPH_SPORE("enemy_3d_seraph_spore"),
+    VIPER_HYDRA("enemy_3d_viper_hydra"),
+    BLIGHT_NAUTILUS("enemy_3d_blight_nautilus"),
+    IRONCLAD_HAMMER("enemy_3d_ironclad_hammer"),
+    AEGIS_BULWARK("enemy_3d_aegis_bulwark"),
+    OBSIDIAN_MORTAR("enemy_3d_obsidian_mortar"),
+    TEMPEST_CARRIER("enemy_3d_tempest_carrier"),
+    VALKYRIE_SOVEREIGN("enemy_3d_valkyrie_sovereign"),
+    GOLIATH_CITADEL("enemy_3d_goliath_citadel")
 }
 
 enum class Enemy3DWeaponPattern {
@@ -39,7 +59,27 @@ enum class Enemy3DWeaponPattern {
     WRAITH_TRI_FANG,
     BASTION_HEAVY_BROADSIDE,
     PULSAR_ION_RING,
-    DREADWING_TRIPLE_FAN
+    DREADWING_TRIPLE_FAN,
+    AETHER_NEEDLE_PAIR,
+    HORNET_QUAD_STING,
+    MIRAGE_SWEEP_DARTS,
+    KESTREL_SCOUT_BURST,
+    ECLIPSE_PHANTOM_ARC,
+    CHRONO_PHASE_TRIAD,
+    CRYO_FROST_LANCE,
+    MANTIS_SCYTHE_DUO,
+    SCARAB_ACID_ORB,
+    WASP_BIO_SPURT,
+    KRAKEN_MAW_VOLLEY,
+    SERAPH_SPORE_BLOOM,
+    HYDRA_TWIN_FANG,
+    NAUTILUS_SHELL_BURST,
+    HAMMER_SIEGE_SLAM,
+    BULWARK_SHIELD_FAN,
+    MORTAR_HEAVY_TWINS,
+    CARRIER_DRONE_PULSE,
+    VALKYRIE_ROYAL_FAN,
+    GOLIATH_CITADEL_SALVO
 }
 
 data class Nozzle3DOffset(
@@ -87,7 +127,11 @@ data class Enemy3DModelSpec(
     val turnAgility: Float = 5.5f,
     val bankResponsiveness: Float = 6.5f,
     val bankAccelGain: Float = 0.082f,
-    val zSwoopAmplitude: Float = 26f
+    val zSwoopAmplitude: Float = 26f,
+    val evasionStrength: Float = 0.75f,
+    val evasionCooldownSec: Float = 2.4f,
+    val canDive: Boolean = true,
+    val cohesionStrength: Float = 0.45f
 )
 
 object Enemy3DModelCatalog {
@@ -691,7 +735,7 @@ object Enemy3DModelCatalog {
             bankAccelGain = 0.088f,
             zSwoopAmplitude = 31f
         )
-    )
+    ) + batch2Enemy3DSpecs
 
     private val byModelId: Map<Enemy3DModelId, Enemy3DModelSpec> =
         allSpecs.associateBy { it.modelId }

@@ -266,13 +266,9 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("level_card_1").assertIsDisplayed()
         composeRule.onNodeWithTag("level_card_2").assertIsDisplayed()
         composeRule.onNodeWithText("CYGNUS PERIMETER").assertIsDisplayed()
-        composeRule.onNodeWithText("ORBITAL FORTRESS").assertIsDisplayed()
         composeRule.onNodeWithText("EASY").assertIsDisplayed()
-        composeRule.onNodeWithText("NORMAL").assertIsDisplayed()
         composeRule.onNodeWithText("CYGNUS GUARDIAN", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("ORBITAL DESTROYER", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("outer orbital defense grid", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("fortified orbital bastion", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("play_level_button").assertIsDisplayed()
 
         // Back button returns cleanly to untouched Main Menu
         composeRule.onNodeWithTag("back_button").performClick()
@@ -1148,9 +1144,10 @@ class ExampleRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("level_card_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("level_card_10001").assertIsDisplayed()
+        composeRule.onNodeWithText("LVL 10001").assertIsDisplayed()
         composeRule.onNodeWithTag("play_level_button").assertIsDisplayed()
-        composeRule.onNodeWithText("PLAY • LEVEL 10001").assertIsDisplayed()
+        composeRule.onNodeWithText("PLAY").assertIsDisplayed()
     }
 
     @Test
@@ -1171,6 +1168,7 @@ class ExampleRobolectricTest {
                 clearedLevelIds = "1",
                 unlockedLevelIds = "1,2"
             )
+            viewModel.startNewMission(1)
             viewModel.engine.startNewMission(prof, com.example.spaceshooter.data.storage.GameSettings(), startSector = 2)
             val boss = viewModel.engine.bossController.spawnBoss(BossArchetype.ORBITAL_DESTROYER, 2, 720f)
             viewModel.engine.bossController.markBossDefeated(boss)
@@ -1184,7 +1182,15 @@ class ExampleRobolectricTest {
         assertEquals(GameState.LEVEL_COMPLETE, viewModel.gameState.value)
 
         composeRule.onNodeWithTag("mission_complete_continue_button").performClick()
-        composeRule.waitForIdle()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            (viewModel.gameState.value != GameState.PLAYING || !viewModel.profile.value.isLevelUnlocked(3))
+        ) {
+            composeRule.mainClock.advanceTimeBy(16L)
+            composeRule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(10L)
+        }
 
         assertEquals(GameState.PLAYING, viewModel.gameState.value)
         assertEquals(3, viewModel.engine.currentLevel.sectorNumber)

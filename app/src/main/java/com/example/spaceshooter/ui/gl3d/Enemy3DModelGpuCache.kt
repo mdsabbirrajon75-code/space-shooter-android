@@ -41,7 +41,7 @@ class GpuEnemyModel(
 class Enemy3DModelGpuCache(
     private val assets: AssetManager
 ) {
-    private val models = HashMap<Enemy3DModelId, GpuEnemyModel>(12)
+    private val models = HashMap<Enemy3DModelId, GpuEnemyModel>(40)
     private var thrusterVbo: Int = 0
     private var thrusterIbo: Int = 0
     private var thrusterIndexCount: Int = 0

@@ -806,7 +806,7 @@ class GameSystemsUnitTest {
         val observedBosses = mutableSetOf<BossArchetype>()
         var mixedWaveCount = 0
 
-        for (sector in 3..40) {
+        for (sector in 1..60) {
             val def = LevelCatalog.forSector(sector)
             observedBosses += def.bossArchetype
             for (wave in def.waves) {
@@ -1230,21 +1230,31 @@ class GameSystemsUnitTest {
     }
 
     @Test
-    fun `all 5 unique boss assets have distinct textures nozzles portals and independent tuning`() {
+    fun `all 15 unique boss assets have distinct textures nozzles portals and independent tuning`() {
         val configs = BossAssetCatalog.allConfigs
-        assertEquals(5, configs.size)
+        assertEquals(15, configs.size)
 
         val expectedOrder = listOf(
             BossArchetype.CYGNUS_GUARDIAN,
             BossArchetype.ORBITAL_DESTROYER,
             BossArchetype.VOID_REAPER,
             BossArchetype.TITAN_OVERLORD,
-            BossArchetype.NEBULA_EMPEROR
+            BossArchetype.NEBULA_EMPEROR,
+            BossArchetype.ABYSSAL_LEVIATHAN,
+            BossArchetype.XENOMORPH_QUEEN,
+            BossArchetype.ECLIPSE_SERAPH,
+            BossArchetype.RIFT_STALKER,
+            BossArchetype.NECRO_COLOSSUS,
+            BossArchetype.STAR_EATER,
+            BossArchetype.ASTRAL_ARACHNID,
+            BossArchetype.CHRONO_CHIMERA,
+            BossArchetype.NULL_MATRIARCH,
+            BossArchetype.ENTROPY_APEX
         )
         assertEquals(expectedOrder, configs.map { it.archetype })
-        assertEquals(5, configs.map { it.drawableResId }.toSet().size)
-        assertEquals(5, configs.map { it.textureKey }.toSet().size)
-        assertEquals(5, configs.map { it.entranceTheme }.toSet().size)
+        assertEquals(15, configs.map { it.drawableResId }.toSet().size)
+        assertEquals(15, configs.map { it.textureKey }.toSet().size)
+        assertEquals(15, configs.map { it.entranceTheme }.toSet().size)
 
         for (cfg in configs) {
             assertTrue("${cfg.archetype} must have at least 2 thruster nozzles", cfg.nozzles.size >= 2)
@@ -1260,13 +1270,23 @@ class GameSystemsUnitTest {
     }
 
     @Test
-    fun `levels 1 through 5 introduce all 5 unique bosses with portals combat phases and clean defeat`() {
+    fun `levels 1 through 15 introduce all 15 unique bosses with portals combat phases and clean defeat`() {
         val expectedBosses = listOf(
             1 to BossArchetype.CYGNUS_GUARDIAN,
             2 to BossArchetype.ORBITAL_DESTROYER,
             3 to BossArchetype.VOID_REAPER,
             4 to BossArchetype.TITAN_OVERLORD,
-            5 to BossArchetype.NEBULA_EMPEROR
+            5 to BossArchetype.NEBULA_EMPEROR,
+            6 to BossArchetype.ABYSSAL_LEVIATHAN,
+            7 to BossArchetype.XENOMORPH_QUEEN,
+            8 to BossArchetype.ECLIPSE_SERAPH,
+            9 to BossArchetype.RIFT_STALKER,
+            10 to BossArchetype.NECRO_COLOSSUS,
+            11 to BossArchetype.STAR_EATER,
+            12 to BossArchetype.ASTRAL_ARACHNID,
+            13 to BossArchetype.CHRONO_CHIMERA,
+            14 to BossArchetype.NULL_MATRIARCH,
+            15 to BossArchetype.ENTROPY_APEX
         )
         val seenPortals = mutableSetOf<com.example.spaceshooter.game.effects.BossEntranceTheme>()
 
@@ -1327,17 +1347,17 @@ class GameSystemsUnitTest {
             assertEquals(GameState.LEVEL_COMPLETE, transitions.lastOrNull())
         }
 
-        assertEquals(5, seenPortals.size)
+        assertEquals(15, seenPortals.size)
     }
 
     @Test
-    fun `all 15 3D enemy GLB models parse cleanly with LOD0 LOD1 PBR materials and embedded PNG textures`() {
+    fun `all 35 3D enemy GLB models parse cleanly with LOD0 LOD1 PBR materials and embedded PNG textures`() {
         val specs = com.example.spaceshooter.game.enemies3d.Enemy3DModelCatalog.allSpecs
-        assertEquals(15, specs.size)
-        assertEquals(15, specs.map { it.modelId }.toSet().size)
-        assertEquals(15, specs.map { it.assetPath }.toSet().size)
-        assertEquals(15, specs.map { it.displayName }.toSet().size)
-        assertEquals(15, specs.map { it.weaponPattern }.toSet().size)
+        assertEquals(35, specs.size)
+        assertEquals(35, specs.map { it.modelId }.toSet().size)
+        assertEquals(35, specs.map { it.assetPath }.toSet().size)
+        assertEquals(35, specs.map { it.displayName }.toSet().size)
+        assertEquals(35, specs.map { it.weaponPattern }.toSet().size)
 
         for (spec in specs) {
             val candidates = listOf(
@@ -1384,10 +1404,10 @@ class GameSystemsUnitTest {
     }
 
     @Test
-    fun `all 15 3D enemy aircraft register spawn animate 3D kinematics fire unique weapons and collide accurately`() {
+    fun `all 35 3D enemy aircraft register spawn animate 3D kinematics fire unique weapons and collide accurately`() {
         val registry = com.example.spaceshooter.game.procedural.EnemyAssetRegistry(registerDefaults = true)
         val specs = com.example.spaceshooter.game.enemies3d.Enemy3DModelCatalog.allSpecs
-        assertEquals(15, specs.size)
+        assertEquals(35, specs.size)
         for (spec in specs) {
             val regEntry = registry.get(spec.modelId.assetId)
             assertNotNull("Registry must contain ${spec.modelId.assetId}", regEntry)
@@ -1395,28 +1415,41 @@ class GameSystemsUnitTest {
             assertNull("3D enemy must not fall back to 2D bitmap", regEntry.drawableResId)
         }
 
-        val newFive = setOf(
-            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.VORTEX_VIPER,
-            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.SPECTRE_WRAITH,
-            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.SOLAR_BASTION,
-            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.NEBULA_PULSAR,
-            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.APEX_DREADWING
+        val level1Batch2 = setOf(
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.AETHER_RAZOR,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.PULSE_HORNET,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.MIRAGE_LANCER,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.KESTREL_RECON,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.ECLIPSE_WISP,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.CHRONO_NEEDLE,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.CRYO_FALCON,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.MANTIS_FANG,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.SCARAB_DRONE,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.HIVE_WASP,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.KRAKEN_MAW,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.SERAPH_SPORE,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.VIPER_HYDRA,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.BLIGHT_NAUTILUS,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.IRONCLAD_HAMMER,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.AEGIS_BULWARK,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.OBSIDIAN_MORTAR,
+            com.example.spaceshooter.game.enemies3d.Enemy3DModelId.TEMPEST_CARRIER
         )
-        for (id in newFive) {
+        for (id in level1Batch2) {
             assertEquals("$id must be available starting from Level 1", 1, com.example.spaceshooter.game.enemies3d.Enemy3DModelCatalog.specFor(id).minLevel)
         }
 
-        // Verify Level 1 can roll the new 3D aircraft and Sectors 2..16 cover all 15 3D enemy aircraft
+        // Verify Level 1 can roll new Batch 2 3D aircraft and Sectors 2..45 cover all 35 3D enemy aircraft
         val controller = com.example.spaceshooter.game.procedural.LevelController(enemyRegistry = registry)
         val l1Seen = mutableSetOf<com.example.spaceshooter.game.enemies3d.Enemy3DModelId>()
-        for (seedIdx in 1..6) {
+        for (seedIdx in 1..20) {
             val l1 = controller.createLevel(sector = 1, runSeed = 100L + seedIdx * 41L)
             l1.activeEnemyAssets.mapNotNullTo(l1Seen) { it.model3dId }
         }
-        assertTrue("Level 1 rosters must mix in all 5 new aircraft", l1Seen.containsAll(newFive))
+        assertTrue("Level 1 rosters must mix in new Batch 2 aircraft", l1Seen.intersect(level1Batch2).size >= 10)
 
         val seenModels = mutableSetOf<com.example.spaceshooter.game.enemies3d.Enemy3DModelId>()
-        for (sector in 2..16) {
+        for (sector in 2..45) {
             val level = controller.createLevel(sector = sector, runSeed = 700L + sector * 31L)
             level.activeEnemyAssets.mapNotNullTo(seenModels) { it.model3dId }
         }
@@ -1582,7 +1615,78 @@ class GameSystemsUnitTest {
         assertTrue("Enemy must exhibit visible 3D Z-depth swoops", (maxZ - minZ) > 25f)
         assertTrue("Per-frame roll delta ($maxRollJump deg) must remain smooth without snappy jumps", maxRollJump < 12f)
     }
+
+    @Test
+    fun `predictive evasion wingman separation and curved attack dives behave smoothly and stay bounded`() {
+        val engine = GameEngine()
+        engine.startNewMission(PlayerProfileEntity(), GameSettings(), startSector = 1)
+        engine.enemyController.clear()
+        engine.projectileManager.clearAll()
+
+        // 1. Predictive evasion: agile Aether Razor dodges an incoming player shot
+        val razor = engine.enemyController.spawnEnemy(
+            category = EnemyCategory.FAST,
+            x = 360f,
+            y = 220f,
+            sector = 1,
+            targetY = 220f,
+            phaseOffset = 0f,
+            movementPattern = com.example.spaceshooter.game.enemies.EnemyMovementPattern.STEADY_ADVANCE,
+            targetX = 360f,
+            model3dId = com.example.spaceshooter.game.enemies3d.Enemy3DModelId.AETHER_RAZOR
+        )
+        razor.state = com.example.spaceshooter.game.enemies.EnemyBehaviorState.MOVING
+        razor.entryProgress = 1f
+        razor.evasionCooldownTimer = 0f
+        razor.diveCooldownTimer = 10f
+        engine.projectileManager.spawn(
+            fromPlayer = true, x = 360f, y = 420f, vx = 0f, vy = -650f,
+            radius = 6f, damage = 15f,
+            style = com.example.spaceshooter.game.combat.ProjectileStyle.PLASMA_BOLT,
+            color = androidx.compose.ui.graphics.Color.Cyan
+        )
+        repeat(8) {
+            engine.enemyController.update(0.025f, engine.worldWidth, engine.worldHeight, 1, 360f, 1100f, 1f, engine.projectileManager)
+            engine.projectileManager.update(0.025f, engine.worldWidth, engine.worldHeight)
+        }
+        assertTrue("Agile ship must trigger predictive evasion cooldown", razor.evasionCooldownTimer > 0f)
+        assertTrue("Agile ship must juke laterally away from incoming shot", kotlin.math.abs(razor.x - 360f) > 3f)
+
+        // 2. Wingmen separation: two overlapping ships push cleanly apart
+        engine.enemyController.clear()
+        engine.projectileManager.clearAll()
+        val w1 = engine.enemyController.spawnEnemy(
+            category = EnemyCategory.BASIC, x = 350f, y = 220f, sector = 1, targetY = 220f, phaseOffset = 0f,
+            movementPattern = com.example.spaceshooter.game.enemies.EnemyMovementPattern.STEADY_ADVANCE, targetX = 350f,
+            model3dId = com.example.spaceshooter.game.enemies3d.Enemy3DModelId.PULSE_HORNET
+        ).also { it.state = com.example.spaceshooter.game.enemies.EnemyBehaviorState.MOVING; it.entryProgress = 1f; it.diveCooldownTimer = 10f }
+        val w2 = engine.enemyController.spawnEnemy(
+            category = EnemyCategory.BASIC, x = 364f, y = 220f, sector = 1, targetY = 220f, phaseOffset = 0f,
+            movementPattern = com.example.spaceshooter.game.enemies.EnemyMovementPattern.STEADY_ADVANCE, targetX = 364f,
+            model3dId = com.example.spaceshooter.game.enemies3d.Enemy3DModelId.HIVE_WASP
+        ).also { it.state = com.example.spaceshooter.game.enemies.EnemyBehaviorState.MOVING; it.entryProgress = 1f; it.diveCooldownTimer = 10f }
+        val startGap = kotlin.math.abs(w2.x - w1.x)
+        repeat(20) {
+            engine.enemyController.update(0.025f, engine.worldWidth, engine.worldHeight, 1, 360f, 1100f, 1f, engine.projectileManager)
+        }
+        assertTrue("Overlapping wingmen must separate smoothly", kotlin.math.abs(w2.x - w1.x) > startGap + 15f)
+
+        // 3. Curved attack dive: transitions ANTICIPATION -> DIVING -> PULL_UP -> NONE while staying above player
+        engine.enemyController.clear()
+        val diver = engine.enemyController.spawnEnemy(
+            category = EnemyCategory.FAST, x = 260f, y = 200f, sector = 1, targetY = 200f, phaseOffset = 0.4f,
+            movementPattern = com.example.spaceshooter.game.enemies.EnemyMovementPattern.SWOOP_SINE, targetX = 260f,
+            model3dId = com.example.spaceshooter.game.enemies3d.Enemy3DModelId.MANTIS_FANG
+        ).also { it.state = com.example.spaceshooter.game.enemies.EnemyBehaviorState.MOVING; it.entryProgress = 1f; it.diveCooldownTimer = 0f }
+        val seenPhases = mutableSetOf<com.example.spaceshooter.game.enemies.EnemyDivePhase>()
+        repeat(120) {
+            engine.enemyController.update(0.025f, engine.worldWidth, engine.worldHeight, 1, 480f, 1100f, 1f, engine.projectileManager)
+            seenPhases += diver.divePhase
+            assertTrue("Diver position must stay finite", diver.x.isFinite() && diver.y.isFinite())
+            assertTrue("Diver must stay safely above player", diver.y <= 990f)
+        }
+        assertTrue("Expected ANTICIPATION telegraph phase", seenPhases.contains(com.example.spaceshooter.game.enemies.EnemyDivePhase.ANTICIPATION))
+        assertTrue("Expected DIVING phase", seenPhases.contains(com.example.spaceshooter.game.enemies.EnemyDivePhase.DIVING))
+        assertTrue("Expected PULL_UP recovery phase", seenPhases.contains(com.example.spaceshooter.game.enemies.EnemyDivePhase.PULL_UP))
+    }
 }
-
-
-

@@ -839,6 +839,16 @@ private fun DrawScope.drawBossEntrancePortal(
         BossEntranceTheme.VOID_REAPER_ABYSS -> 126f
         BossEntranceTheme.TITAN_OVERLORD_FORGE -> 130f
         BossEntranceTheme.NEBULA_EMPEROR_CROWN -> 136f
+        BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW -> 128f
+        BossEntranceTheme.XENOMORPH_QUEEN_HIVE -> 130f
+        BossEntranceTheme.ECLIPSE_SERAPH_CORONA -> 134f
+        BossEntranceTheme.RIFT_STALKER_TEAR -> 128f
+        BossEntranceTheme.NECRO_COLOSSUS_CRYPT -> 136f
+        BossEntranceTheme.STAR_EATER_SINGULARITY -> 138f
+        BossEntranceTheme.ASTRAL_ARACHNID_WEB -> 132f
+        BossEntranceTheme.CHRONO_CHIMERA_DIAL -> 136f
+        BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL -> 140f
+        BossEntranceTheme.ENTROPY_APEX_SUPERNOVA -> 146f
     }
     val baseRadius = baseScale * openScale * pulse
 
@@ -1271,7 +1281,205 @@ private fun DrawScope.drawBossEntrancePortal(
                     drawPath(path, Color.White.copy(alpha = 0.94f * alpha), style = Stroke(1.4f, cap = StrokeCap.Round))
                 }
             }
+
+            BossEntranceTheme.ABYSSAL_LEVIATHAN_MAW -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFFC026D3),
+                secondaryColor = Color(0xFF22D3EE),
+                coreColor = Color(0xFF0A0218),
+                rayCount = 6,
+                ringSegs = 4,
+                darkSingularity = true
+            )
+            BossEntranceTheme.XENOMORPH_QUEEN_HIVE -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFF22C55E),
+                secondaryColor = Color(0xFFD9F99D),
+                coreColor = Color(0xFF041712),
+                rayCount = 8,
+                ringSegs = 5,
+                darkSingularity = true
+            )
+            BossEntranceTheme.ECLIPSE_SERAPH_CORONA -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFFEF4444),
+                secondaryColor = Color(0xFFFDE047),
+                coreColor = Color(0xFF0A0204),
+                rayCount = 8,
+                ringSegs = 6,
+                darkSingularity = true
+            )
+            BossEntranceTheme.RIFT_STALKER_TEAR -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFFE879F9),
+                secondaryColor = Color(0xFF6366F1),
+                coreColor = Color(0xFF0A0420),
+                rayCount = 7,
+                ringSegs = 3,
+                darkSingularity = true
+            )
+            BossEntranceTheme.NECRO_COLOSSUS_CRYPT -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFF84CC16),
+                secondaryColor = Color(0xFFECFCCB),
+                coreColor = Color(0xFF0C1206),
+                rayCount = 6,
+                ringSegs = 8,
+                darkSingularity = true
+            )
+            BossEntranceTheme.STAR_EATER_SINGULARITY -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFFF59E0B),
+                secondaryColor = Color(0xFF9333EA),
+                coreColor = Color(0xFF040108),
+                rayCount = 9,
+                ringSegs = 5,
+                darkSingularity = true
+            )
+            BossEntranceTheme.ASTRAL_ARACHNID_WEB -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFF2DD4BF),
+                secondaryColor = Color(0xFF3B82F6),
+                coreColor = Color(0xFF030B1A),
+                rayCount = 8,
+                ringSegs = 6,
+                darkSingularity = false
+            )
+            BossEntranceTheme.CHRONO_CHIMERA_DIAL -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFFFACC15),
+                secondaryColor = Color(0xFF14B8A6),
+                coreColor = Color(0xFF041416),
+                rayCount = 12,
+                ringSegs = 6,
+                darkSingularity = false
+            )
+            BossEntranceTheme.NULL_MATRIARCH_CATHEDRAL -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFFFB7185),
+                secondaryColor = Color(0xFF9F1239),
+                coreColor = Color(0xFF0B0106),
+                rayCount = 8,
+                ringSegs = 4,
+                darkSingularity = true
+            )
+            BossEntranceTheme.ENTROPY_APEX_SUPERNOVA -> drawCosmicVoidPortal(
+                baseRadius, t, alpha, path,
+                primaryColor = Color(0xFF7C3AED),
+                secondaryColor = Color(0xFF22D3EE),
+                coreColor = Color(0xFFFEF08A),
+                rayCount = 12,
+                ringSegs = 6,
+                darkSingularity = false
+            )
         }
+    }
+}
+
+private fun DrawScope.drawCosmicVoidPortal(
+    baseRadius: Float,
+    t: Float,
+    alpha: Float,
+    path: Path,
+    primaryColor: Color,
+    secondaryColor: Color,
+    coreColor: Color,
+    rayCount: Int,
+    ringSegs: Int,
+    darkSingularity: Boolean
+) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                coreColor.copy(alpha = 0.92f * alpha),
+                primaryColor.copy(alpha = 0.68f * alpha),
+                secondaryColor.copy(alpha = 0.40f * alpha),
+                primaryColor.copy(alpha = 0.14f * alpha),
+                Color.Transparent
+            ),
+            center = Offset.Zero,
+            radius = baseRadius * 1.42f
+        ),
+        radius = baseRadius * 1.42f,
+        center = Offset.Zero
+    )
+    if (darkSingularity) {
+        drawCircle(
+            color = coreColor.copy(alpha = 0.92f * alpha),
+            radius = baseRadius * 0.46f,
+            center = Offset.Zero
+        )
+        drawCircle(
+            color = secondaryColor.copy(alpha = 0.85f * alpha),
+            radius = baseRadius * 0.46f,
+            center = Offset.Zero,
+            style = Stroke(width = 3.2f)
+        )
+    } else {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.88f * alpha),
+                    coreColor.copy(alpha = 0.56f * alpha),
+                    secondaryColor.copy(alpha = 0.34f * alpha),
+                    Color.Transparent
+                ),
+                center = Offset.Zero,
+                radius = baseRadius * 0.56f
+            ),
+            radius = baseRadius * 0.56f,
+            center = Offset.Zero
+        )
+    }
+
+    val ringStep = 360f / ringSegs.coerceAtLeast(1)
+    val ringConfigs = arrayOf(
+        Triple(baseRadius * 1.02f, t * 94f, primaryColor),
+        Triple(baseRadius * 0.81f, -t * 144f, secondaryColor),
+        Triple(baseRadius * 0.59f, t * 196f, if (darkSingularity) primaryColor else coreColor)
+    )
+    for (rIdx in ringConfigs.indices) {
+        val (rad, rotDeg, ringCol) = ringConfigs[rIdx]
+        drawCircle(
+            color = ringCol.copy(alpha = 0.28f * alpha),
+            radius = rad,
+            center = Offset.Zero,
+            style = Stroke(width = 2.4f)
+        )
+        rotate(rotDeg, Offset.Zero) {
+            for (s in 0 until ringSegs) {
+                drawArc(
+                    color = ringCol.copy(alpha = 0.90f * alpha),
+                    startAngle = s * ringStep + 6f,
+                    sweepAngle = (ringStep * 0.62f).coerceAtMost(72f),
+                    useCenter = false,
+                    topLeft = Offset(-rad, -rad),
+                    size = Size(rad * 2f, rad * 2f),
+                    style = Stroke(width = 4.9f - rIdx * 0.8f, cap = StrokeCap.Round)
+                )
+            }
+        }
+    }
+
+    val tick = (t * 19f).toInt()
+    val twoPi = Math.PI.toFloat() * 2f
+    for (b in 0 until rayCount) {
+        val seed = tick * 23 + b * 41
+        val a0 = b * (twoPi / rayCount) + sin(seed * 0.65f) * 0.24f
+        val rInner = baseRadius * 0.38f
+        val rOuter = baseRadius * (1.10f + (b % 2) * 0.16f)
+        val rayColor = if (b % 2 == 0) primaryColor else secondaryColor
+        path.reset()
+        path.moveTo(cos(a0) * rInner, sin(a0) * rInner)
+        for (step in 1..4) {
+            val f = step / 4f
+            val jitter = cos(seed * 1.2f + step * 2.7f) * 0.22f
+            val curR = rInner + (rOuter - rInner) * f
+            val ang = a0 + jitter
+            path.lineTo(cos(ang) * curR, sin(ang) * curR)
+        }
+        drawPath(path, rayColor.copy(alpha = 0.82f * alpha), style = Stroke(3.8f, cap = StrokeCap.Round))
+        drawPath(path, Color.White.copy(alpha = 0.92f * alpha), style = Stroke(1.4f, cap = StrokeCap.Round))
     }
 }
 
@@ -1580,6 +1788,14 @@ private fun DrawScope.drawBoss(
                     )
                 }
                 drawCircle(Color.White, r * 0.28f, Offset.Zero)
+            }
+            else -> {
+                rotate(boss.movePhase * 28f, Offset.Zero) {
+                    drawCircle(accent, r * 0.92f, Offset.Zero, style = Stroke(4.2f))
+                }
+                drawCircle(fill, r * 0.66f, Offset.Zero)
+                drawCircle(accent, r * 0.32f, Offset.Zero)
+                drawCircle(Color.White, r * 0.16f, Offset.Zero)
             }
         }
     }

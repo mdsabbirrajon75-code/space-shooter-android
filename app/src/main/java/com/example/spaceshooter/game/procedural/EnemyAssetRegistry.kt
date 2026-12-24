@@ -61,24 +61,44 @@ class EnemyAssetRegistry(registerDefaults: Boolean = true) {
     }
 
     fun registerBuiltInAssets() {
-        // Primary 15 realistic 3D enemy aircraft
+        // Primary 35 realistic 3D enemy aircraft
         val models3d = Enemy3DModelCatalog.allSpecs.map { spec ->
             val rarity = when (spec.modelId) {
                 Enemy3DModelId.SCOUT_FIGHTER,
                 Enemy3DModelId.STRIKER,
                 Enemy3DModelId.NOVA_INTERCEPTOR,
                 Enemy3DModelId.CYBER_DRONE,
-                Enemy3DModelId.VORTEX_VIPER -> AssetRarity.COMMON
+                Enemy3DModelId.VORTEX_VIPER,
+                Enemy3DModelId.AETHER_RAZOR,
+                Enemy3DModelId.PULSE_HORNET,
+                Enemy3DModelId.MIRAGE_LANCER,
+                Enemy3DModelId.KESTREL_RECON,
+                Enemy3DModelId.CRYO_FALCON,
+                Enemy3DModelId.MANTIS_FANG,
+                Enemy3DModelId.SCARAB_DRONE,
+                Enemy3DModelId.HIVE_WASP -> AssetRarity.COMMON
                 Enemy3DModelId.HEAVY_DESTROYER,
                 Enemy3DModelId.TITAN_CRUISER,
-                Enemy3DModelId.SOLAR_BASTION -> AssetRarity.UNCOMMON
+                Enemy3DModelId.SOLAR_BASTION,
+                Enemy3DModelId.KRAKEN_MAW,
+                Enemy3DModelId.BLIGHT_NAUTILUS,
+                Enemy3DModelId.IRONCLAD_HAMMER,
+                Enemy3DModelId.AEGIS_BULWARK,
+                Enemy3DModelId.OBSIDIAN_MORTAR -> AssetRarity.UNCOMMON
                 Enemy3DModelId.SHADOW_STEALTH,
                 Enemy3DModelId.PLASMA_BOMBER,
                 Enemy3DModelId.VOID_HUNTER,
                 Enemy3DModelId.SPECTRE_WRAITH,
-                Enemy3DModelId.NEBULA_PULSAR -> AssetRarity.RARE
+                Enemy3DModelId.NEBULA_PULSAR,
+                Enemy3DModelId.CHRONO_NEEDLE,
+                Enemy3DModelId.SERAPH_SPORE,
+                Enemy3DModelId.TEMPEST_CARRIER -> AssetRarity.RARE
                 Enemy3DModelId.PHANTOM_ELITE,
-                Enemy3DModelId.APEX_DREADWING -> AssetRarity.ELITE
+                Enemy3DModelId.APEX_DREADWING,
+                Enemy3DModelId.ECLIPSE_WISP,
+                Enemy3DModelId.VIPER_HYDRA,
+                Enemy3DModelId.VALKYRIE_SOVEREIGN,
+                Enemy3DModelId.GOLIATH_CITADEL -> AssetRarity.ELITE
             }
             val perfTier = when (spec.category) {
                 EnemyCategory.BASIC, EnemyCategory.FAST, EnemyCategory.HEAVY -> PerformanceTier.LOW

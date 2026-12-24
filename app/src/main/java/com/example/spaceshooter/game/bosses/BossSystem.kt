@@ -70,6 +70,106 @@ enum class BossArchetype(
         scoreReward = 12000,
         creditReward = 900
     ),
+    ABYSSAL_LEVIATHAN(
+        bossName = "ABYSSAL LEVIATHAN",
+        title = "Sector 06 Deep-Void Carapace",
+        baseHp = 3850f,
+        radius = 74f,
+        primaryColor = Color(0xFF7E22CE),
+        accentColor = Color(0xFF22D3EE),
+        scoreReward = 13200,
+        creditReward = 980
+    ),
+    XENOMORPH_QUEEN(
+        bossName = "XENOMORPH QUEEN",
+        title = "Sector 07 Chitin Brood Sovereign",
+        baseHp = 4150f,
+        radius = 74f,
+        primaryColor = Color(0xFF0F766E),
+        accentColor = Color(0xFF4ADE80),
+        scoreReward = 14400,
+        creditReward = 1060
+    ),
+    ECLIPSE_SERAPH(
+        bossName = "ECLIPSE SERAPH",
+        title = "Sector 08 Solar-Void Seraphim",
+        baseHp = 4450f,
+        radius = 76f,
+        primaryColor = Color(0xFFDC2626),
+        accentColor = Color(0xFFFBBF24),
+        scoreReward = 15800,
+        creditReward = 1140
+    ),
+    RIFT_STALKER(
+        bossName = "RIFT STALKER",
+        title = "Sector 09 Dimensional Razor",
+        baseHp = 4750f,
+        radius = 72f,
+        primaryColor = Color(0xFF6366F1),
+        accentColor = Color(0xFFE879F9),
+        scoreReward = 17200,
+        creditReward = 1220
+    ),
+    NECRO_COLOSSUS(
+        bossName = "NECRO COLOSSUS",
+        title = "Sector 10 Bone-Iron Dreadnought",
+        baseHp = 5100f,
+        radius = 78f,
+        primaryColor = Color(0xFF4D7C0F),
+        accentColor = Color(0xFFA3E635),
+        scoreReward = 18600,
+        creditReward = 1320
+    ),
+    STAR_EATER(
+        bossName = "STAR EATER",
+        title = "Sector 11 Singularity Maw",
+        baseHp = 5450f,
+        radius = 76f,
+        primaryColor = Color(0xFF9333EA),
+        accentColor = Color(0xFFF59E0B),
+        scoreReward = 20200,
+        creditReward = 1420
+    ),
+    ASTRAL_ARACHNID(
+        bossName = "ASTRAL ARACHNID",
+        title = "Sector 12 Cyber-Web Weaver",
+        baseHp = 5800f,
+        radius = 75f,
+        primaryColor = Color(0xFF1D4ED8),
+        accentColor = Color(0xFF2DD4BF),
+        scoreReward = 21800,
+        creditReward = 1520
+    ),
+    CHRONO_CHIMERA(
+        bossName = "CHRONO CHIMERA",
+        title = "Sector 13 Temporal Serpentine",
+        baseHp = 6150f,
+        radius = 76f,
+        primaryColor = Color(0xFF0D9488),
+        accentColor = Color(0xFFFACC15),
+        scoreReward = 23500,
+        creditReward = 1640
+    ),
+    NULL_MATRIARCH(
+        bossName = "NULL MATRIARCH",
+        title = "Sector 14 Gothic Cathedral Core",
+        baseHp = 6550f,
+        radius = 78f,
+        primaryColor = Color(0xFF9F1239),
+        accentColor = Color(0xFFFB7185),
+        scoreReward = 25200,
+        creditReward = 1760
+    ),
+    ENTROPY_APEX(
+        bossName = "ENTROPY APEX",
+        title = "Sector 15 Supernova Sovereign",
+        baseHp = 7100f,
+        radius = 80f,
+        primaryColor = Color(0xFF7C3AED),
+        accentColor = Color(0xFF22D3EE),
+        scoreReward = 28500,
+        creditReward = 2000
+    ),
     CHRONOS_SENTINEL(
         bossName = "CHRONOS SENTINEL",
         title = "Orbital Ring Guardian",
@@ -623,6 +723,10 @@ class BossEncounterController {
                     }
                 }
             }
+            return
+        }
+
+        if (fireNewCosmicBossPattern(boss, playerX, playerY, sectorSpeedBoost, projectileManager)) {
             return
         }
 

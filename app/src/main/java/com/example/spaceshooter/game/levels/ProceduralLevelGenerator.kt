@@ -115,6 +115,16 @@ object ProceduralLevelGenerator {
         3 -> BossArchetype.VOID_REAPER
         4 -> BossArchetype.TITAN_OVERLORD
         5 -> BossArchetype.NEBULA_EMPEROR
+        6 -> BossArchetype.ABYSSAL_LEVIATHAN
+        7 -> BossArchetype.XENOMORPH_QUEEN
+        8 -> BossArchetype.ECLIPSE_SERAPH
+        9 -> BossArchetype.RIFT_STALKER
+        10 -> BossArchetype.NECRO_COLOSSUS
+        11 -> BossArchetype.STAR_EATER
+        12 -> BossArchetype.ASTRAL_ARACHNID
+        13 -> BossArchetype.CHRONO_CHIMERA
+        14 -> BossArchetype.NULL_MATRIARCH
+        15 -> BossArchetype.ENTROPY_APEX
         else -> texturedBossPool[rng.nextInt(texturedBossPool.size)]
     }
 

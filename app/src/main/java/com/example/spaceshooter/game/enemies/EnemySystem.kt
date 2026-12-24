@@ -58,6 +58,13 @@ enum class EnemyMovementPattern {
     INTERCEPT_TRACK
 }
 
+enum class EnemyDivePhase {
+    NONE,
+    ANTICIPATION,
+    DIVING,
+    PULL_UP
+}
+
 data class EnemyEntity(
     val id: Long,
     val category: EnemyCategory,
@@ -97,7 +104,17 @@ data class EnemyEntity(
     var entryProgress: Float = 0f,
     var entryDuration: Float = 0.8f,
     var yawRateDegPerSec: Float = 0f,
-    var accelX: Float = 0f
+    var accelX: Float = 0f,
+    var evasionCooldownTimer: Float = 0f,
+    var evasionActiveTimer: Float = 0f,
+    var evasionDirX: Float = 0f,
+    var divePhase: EnemyDivePhase = EnemyDivePhase.NONE,
+    var diveTimer: Float = 0f,
+    var diveCooldownTimer: Float = 2.8f + (id % 5) * 0.65f,
+    var diveTargetX: Float = x,
+    var diveTargetY: Float = targetY,
+    var diveStartX: Float = x,
+    var diveStartY: Float = y
 )
 
 data class AsteroidObstacle(
@@ -295,16 +312,12 @@ class EnemyCombatController {
                     }
                 }
                 EnemyBehaviorState.ACTIVE, EnemyBehaviorState.MOVING -> {
-                    updateEnemyMovement(e, scaledDt, worldWidth, speedMult * spec.speedScale, playerX, spec)
+                    updateEnemyMovement(e, scaledDt, worldWidth, worldHeight, speedMult * spec.speedScale, playerX, playerY, spec, projectileManager)
                     e.attackCooldown -= scaledDt
                     if (e.attackCooldown <= 0f) {
                         e.state = EnemyBehaviorState.ATTACKING
                         e.stateTimer = 0f
-                    } else if (e.category == EnemyCategory.BASIC || e.category == EnemyCategory.FAST) {
-                        if (e.y > worldHeight + 48f) {
-                            e.state = EnemyBehaviorState.LEAVING
-                        }
-                    } else if (e.stateTimer > 14f && e.category != EnemyCategory.MINI_BOSS) {
+                    } else if (e.stateTimer > 14f && e.category != EnemyCategory.MINI_BOSS && e.divePhase == EnemyDivePhase.NONE) {
                         e.state = EnemyBehaviorState.LEAVING
                     }
                 }
@@ -316,14 +329,14 @@ class EnemyCombatController {
                     e.stateTimer = 0f
                 }
                 EnemyBehaviorState.RECOVERING -> {
-                    updateEnemyMovement(e, scaledDt * 0.72f, worldWidth, speedMult * spec.speedScale, playerX, spec)
+                    updateEnemyMovement(e, scaledDt * 0.72f, worldWidth, worldHeight, speedMult * spec.speedScale, playerX, playerY, spec, projectileManager)
                     if (e.stateTimer >= 0.25f) {
                         e.state = EnemyBehaviorState.MOVING
                         e.stateTimer = 0f
                     }
                 }
                 EnemyBehaviorState.DAMAGED -> {
-                    updateEnemyMovement(e, scaledDt * 0.85f, worldWidth, speedMult * spec.speedScale, playerX, spec)
+                    updateEnemyMovement(e, scaledDt * 0.85f, worldWidth, worldHeight, speedMult * spec.speedScale, playerX, playerY, spec, projectileManager)
                     if (e.damagedFlashTimer <= 0f) {
                         e.state = EnemyBehaviorState.MOVING
                     }
@@ -376,11 +389,19 @@ class EnemyCombatController {
         e: EnemyEntity,
         dt: Float,
         worldWidth: Float,
+        worldHeight: Float,
         speedMult: Float,
         playerX: Float,
-        spec: Enemy3DModelSpec
+        playerY: Float,
+        spec: Enemy3DModelSpec,
+        projectileManager: ProjectileManager
     ) {
         if (dt <= 1e-5f) return
+        if (e.evasionCooldownTimer > 0f) e.evasionCooldownTimer = (e.evasionCooldownTimer - dt).coerceAtLeast(0f)
+        if (e.evasionActiveTimer > 0f) e.evasionActiveTimer = (e.evasionActiveTimer - dt).coerceAtLeast(0f)
+        if (e.diveCooldownTimer > 0f && e.divePhase == EnemyDivePhase.NONE) {
+            e.diveCooldownTimer = (e.diveCooldownTimer - dt).coerceAtLeast(0f)
+        }
         val speed = e.category.baseSpeed * speedMult
         var desiredVx: Float
         var desiredVy: Float
@@ -464,6 +485,127 @@ class EnemyCombatController {
             }
         }
 
+        // 1. Wingmen cohesion & separation flocking (keeps squadrons cohesive without stacking)
+        var sepX = 0f
+        var sepY = 0f
+        var cohSumX = 0f
+        var cohSumY = 0f
+        var neighborCount = 0
+        for (other in enemies) {
+            if (!other.active || other.id == e.id) continue
+            val dx = e.x - other.x
+            val dy = e.y - other.y
+            val distSq = dx * dx + dy * dy
+            if (distSq > 1f && distSq < 190f * 190f) {
+                val dist = sqrt(distSq)
+                val minSep = e.category.radius + other.category.radius + 36f
+                if (dist < minSep) {
+                    val push = ((minSep - dist) / minSep).coerceIn(0f, 1.4f)
+                    sepX += (dx / dist) * push * 140f
+                    sepY += (dy / dist) * push * 72f
+                } else {
+                    cohSumX += other.x
+                    cohSumY += other.y
+                    neighborCount++
+                }
+            }
+        }
+        if (neighborCount > 0 && e.divePhase == EnemyDivePhase.NONE) {
+            val avgX = cohSumX / neighborCount
+            val avgY = cohSumY / neighborCount
+            desiredVx += ((avgX - e.x) * 0.48f * spec.cohesionStrength).coerceIn(-68f, 68f)
+            desiredVy += ((avgY - e.y) * 0.30f * spec.cohesionStrength).coerceIn(-40f, 40f)
+        }
+        desiredVx += sepX.coerceIn(-145f, 145f)
+        desiredVy += sepY.coerceIn(-75f, 75f)
+
+        // 2. Curved attack dive controller (anticipation telegraph -> curved plunge -> pull-up)
+        if (spec.canDive && e.divePhase == EnemyDivePhase.NONE && e.diveCooldownTimer <= 0f &&
+            e.y in 60f..(playerY - 290f)
+        ) {
+            e.divePhase = EnemyDivePhase.ANTICIPATION
+            e.diveTimer = 0f
+            e.diveStartX = e.x
+            e.diveStartY = e.y
+            val maxDiveY = (playerY - 210f).coerceIn(190f, (worldHeight * 0.62f).coerceAtLeast(220f))
+            e.diveTargetX = (playerX + sin(e.phaseOffset) * 78f).coerceIn(72f, (worldWidth - 72f).coerceAtLeast(72f))
+            e.diveTargetY = maxDiveY
+            e.diveCooldownTimer = (4.8f + (e.id % 4) * 0.8f) / speedMult.coerceIn(0.8f, 1.6f)
+        }
+
+        if (e.divePhase != EnemyDivePhase.NONE) {
+            e.diveTimer += dt
+            when (e.divePhase) {
+                EnemyDivePhase.ANTICIPATION -> {
+                    desiredVx *= 0.45f
+                    desiredVy = -46f
+                    desiredZ = (desiredZ - 14f).coerceAtLeast(-42f)
+                    if (e.diveTimer >= 0.28f) {
+                        e.divePhase = EnemyDivePhase.DIVING
+                        e.diveTimer = 0f
+                        e.attackCooldown = e.attackCooldown.coerceAtMost(0.32f)
+                    }
+                }
+                EnemyDivePhase.DIVING -> {
+                    val t = (e.diveTimer / 0.85f).coerceIn(0f, 1f)
+                    val curveSign = if (e.diveTargetX >= e.diveStartX) 1f else -1f
+                    val targetXOnArc = e.diveStartX + (e.diveTargetX - e.diveStartX) * t +
+                        sin(t * Math.PI.toFloat()) * 44f * curveSign
+                    val targetYOnArc = e.diveStartY + (e.diveTargetY - e.diveStartY) * (t * (1.6f - 0.6f * t))
+                    desiredVx = ((targetXOnArc - e.x) * 4.2f).coerceIn(-speed * 1.45f, speed * 1.45f)
+                    desiredVy = ((targetYOnArc - e.y) * 4.4f).coerceIn(-60f, speed * 1.55f)
+                    desiredZ = sin(t * Math.PI.toFloat()) * (spec.zSwoopAmplitude * 1.25f)
+                    if (t >= 1f) {
+                        e.divePhase = EnemyDivePhase.PULL_UP
+                        e.diveTimer = 0f
+                    }
+                }
+                EnemyDivePhase.PULL_UP -> {
+                    val t = (e.diveTimer / 0.58f).coerceIn(0f, 1f)
+                    desiredVx = (e.targetX - e.x) * 1.8f
+                    desiredVy = ((e.targetY - e.y) * 2.6f).coerceIn(-speed * 1.2f, 55f)
+                    desiredZ = (1f - t) * spec.zSwoopAmplitude * 0.4f
+                    if (t >= 1f || e.y <= e.targetY + 24f) {
+                        e.divePhase = EnemyDivePhase.NONE
+                        e.diveTimer = 0f
+                    }
+                }
+                EnemyDivePhase.NONE -> Unit
+            }
+        }
+
+        // 3. Predictive player-projectile evasion (damped lateral juke with per-class cooldown)
+        if (spec.evasionStrength > 0.05f && e.evasionCooldownTimer <= 0f && e.evasionActiveTimer <= 0f) {
+            val avoidRadius = e.category.radius + 36f
+            var threatFound = false
+            var dodgeDir = 0f
+            projectileManager.forEachActive { p ->
+                if (!threatFound && p.fromPlayer && p.vy < -120f && p.y > e.y) {
+                    val dyToEnemy = p.y - e.y
+                    val tti = dyToEnemy / (-p.vy)
+                    if (tti in 0.08f..0.72f) {
+                        val predX = p.x + p.vx * tti
+                        val sepFromShot = e.x - predX
+                        if (abs(sepFromShot) < avoidRadius) {
+                            threatFound = true
+                            dodgeDir = if (sepFromShot >= 0f) 1f else -1f
+                            if (e.x < worldWidth * 0.18f) dodgeDir = 1f
+                            else if (e.x > worldWidth * 0.82f) dodgeDir = -1f
+                        }
+                    }
+                }
+            }
+            if (threatFound) {
+                e.evasionDirX = dodgeDir
+                e.evasionActiveTimer = 0.28f
+                e.evasionCooldownTimer = spec.evasionCooldownSec
+            }
+        }
+        if (e.evasionActiveTimer > 0f) {
+            val evadeBoost = (e.evasionActiveTimer / 0.28f).coerceIn(0f, 1f)
+            desiredVx += e.evasionDirX * (185f * spec.evasionStrength * evadeBoost)
+        }
+
         // Soft aerodynamic boundary cushion so aircraft bank smoothly away from screen edges
         val margin = e.category.radius + 18f
         val softBoundary = margin + 46f
@@ -492,7 +634,9 @@ class EnemyCombatController {
         if (unclampedX != e.x) {
             e.vx *= 0.25f
         }
-        e.y += e.vy * dt
+        val minY = 36f
+        val maxY = (playerY - 110f).coerceAtLeast(worldHeight * 0.45f)
+        e.y = (e.y + e.vy * dt).coerceIn(minY, maxY.coerceAtLeast(minY))
         e.zDepth = (e.zDepth + e.vz * dt).coerceIn(-55f, 42f)
     }
 
@@ -529,22 +673,29 @@ class EnemyCombatController {
         val maxRollStep = (spec.maxBankRollDeg * 5.8f + 45f) * dt
         e.bankRollDeg += ((targetRoll - e.bankRollDeg) * rollAlpha).coerceIn(-maxRollStep, maxRollStep)
 
-        // Smooth dive pitch coupled with altitude Z velocity, bank flare, and attack recoil
+        // Smooth dive pitch coupled with altitude Z velocity, dive telegraph, bank flare, and attack recoil
+        val diveStatePitch = when (e.divePhase) {
+            EnemyDivePhase.ANTICIPATION -> -10f
+            EnemyDivePhase.DIVING -> 9f
+            EnemyDivePhase.PULL_UP -> -7f
+            EnemyDivePhase.NONE -> 0f
+        }
         val divePitch = (e.vy * 0.055f + e.vz * 0.08f).coerceIn(-7f, spec.maxPitchDiveDeg)
         val bankFlarePitch = -abs(e.bankRollDeg) * 0.08f
         val recoilPitch = -(e.recoilTimer / 0.20f) * 9.5f
         val damageWobble = if (e.damagedFlashTimer > 0f) sin(e.damagedFlashTimer * 65f) * 7f else 0f
-        val targetPitch = spec.basePitchDeg + divePitch + bankFlarePitch + recoilPitch + damageWobble
+        val targetPitch = spec.basePitchDeg + divePitch + diveStatePitch + bankFlarePitch + recoilPitch + damageWobble
         val pitchAlpha = 1f - exp(-7.8f * dt)
         e.pitchDeg += (targetPitch - e.pitchDeg) * pitchAlpha
 
-        // Dynamic thruster intensity based on speed + G-maneuver + state
+        // Dynamic thruster intensity based on speed + G-maneuver + evasion/dive flare
         val speedNorm = (sqrt(speedSq) / 260f).coerceIn(0f, 1f)
         val maneuverBoost = (abs(e.accelX) / 480f).coerceIn(0f, 0.24f)
+        val evadeDiveBoost = if (e.evasionActiveTimer > 0f || e.divePhase == EnemyDivePhase.DIVING || e.divePhase == EnemyDivePhase.ANTICIPATION) 0.34f else 0f
         e.thrusterIntensity = if (e.state == EnemyBehaviorState.ENTERING || e.state == EnemyBehaviorState.LEAVING) {
             1.15f + speedNorm * 0.35f + maneuverBoost * 0.5f
         } else {
-            0.82f + speedNorm * 0.45f + maneuverBoost
+            0.82f + speedNorm * 0.45f + maneuverBoost + evadeDiveBoost
         }
 
         // Subtle continuous gyro-roll for Cyber Drone & Nebula Pulsar
@@ -868,6 +1019,7 @@ class EnemyCombatController {
                     )
                 }
             }
+            else -> fireBatch2EnemyWeapon(e, spec, nx, ny, baseAngle, muzY, speedScale, projectileManager)
         }
     }
 
